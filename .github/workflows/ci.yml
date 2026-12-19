@@ -63,14 +63,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Cache Next.js build
-        uses: actions/cache@v4
-        with:
-          path: frontend/.next/cache
-          key: nextjs-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/**/*.ts', 'frontend/**/*.tsx') }}
-          restore-keys: |
-            nextjs-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}-
-
+      # No .next/cache restore between runs: a stale Turbopack cache breaks next/font/google
+      # ("next/font/google queries have exactly one entry") on Next 16.
       - name: next build
         run: npm run build
 
