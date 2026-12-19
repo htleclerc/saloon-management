@@ -189,7 +189,9 @@ export default function WaitlistPage() {
                                                                         value={bookingIdInput}
                                                                         onChange={(e) => setBookingIdInput(e.target.value)}
                                                                         placeholder={t("waitlist.bookingIdPrompt")}
-                                                                        className="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-xl text-sm"
+                                                                        aria-label={t("waitlist.bookingIdPrompt")}
+                                                                        autoFocus
+                                                                        className="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
                                                                     />
                                                                     <Button variant="primary" size="sm" onClick={() => confirmBooked(entry)} disabled={!bookingIdInput}><CheckCircle2 className="w-4 h-4" /></Button>
                                                                 </div>
