@@ -267,15 +267,20 @@ Infra locale (racine) : `docker-compose -f docker-compose.dev.yml --env-file .en
 | 4 | Mode démo Supabase | ✅ Terminée |
 | IA | Booster intelligence | ⚠️ Stubs uniquement |
 | 5 | Backend Go API | ❌ Abandonnée au profit de Supabase |
-| 6 | Tests E2E et intégration | ⏳ Démarrée (smoke test) |
+| 6 | Tests E2E et intégration | ⏳ En cours (smoke + réservation publique, exécutés en CI) |
 | Hors plan | Paiement, emails, paie, super-admin, onboarding | ✅ Livrées (v1.0 → v1.2) |
 
+### CI/CD (2026-12-19)
+Pipeline GitHub Actions complet, documenté dans [docs/CI_CD.md](docs/CI_CD.md) :
+- `CI` : ESLint en mode ratchet (`.lint-baseline.json`, la dette ne peut que baisser), `tsc` strict (0 erreur), Vitest, `next build`, Playwright sur le build de production.
+- `Deploy` : Vercel preview à chaque CI verte sur `develop`, production sur `main` (environment GitHub avec approbation).
+- `Database migrations` : application manuelle et traçée (`public.schema_migrations`) des fichiers `frontend/supabase/migrations/*.sql`.
+
 ### Prochaines étapes recommandées
-1. Tests E2E des parcours critiques (login, booking, income, billing)
-2. CI (GitHub Actions) : lint, type-check, test
-3. Consolidation RLS et nettoyage des migrations correctives
-4. Guide de déploiement production
-5. Branchement d'un vrai LLM derrière `/api/ai/command` (optionnel)
+1. Tests E2E des parcours critiques restants (login, income, billing)
+2. Consolidation RLS et nettoyage des migrations correctives
+3. Faire baisser la baseline ESLint (`npm run lint:baseline` après chaque nettoyage)
+4. Branchement d'un vrai LLM derrière `/api/ai/command` (optionnel)
 
 ---
 

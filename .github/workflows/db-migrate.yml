@@ -1,0 +1,40 @@
+name: Database migrations
+
+# Applies frontend/supabase/migrations/*.sql to a Supabase (Postgres) database, in file order,
+# recording each applied file in public.schema_migrations so a file is never run twice.
+# Manual only: pick the environment, review the plan, then run with apply=true.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target database
+        type: choice
+        options: [preview, production]
+        default: preview
+      apply:
+        description: Apply the pending migrations (false = dry run, list only)
+        type: boolean
+        default: false
+
+concurrency:
+  group: db-migrate-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: ${{ inputs.apply && 'Apply' || 'Dry run' }} on ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install psql
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+
+      - name: Run migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          APPLY: ${{ inputs.apply }}
+        run: bash scripts/ci/migrate.sh frontend/supabase/migrations
