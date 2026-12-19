@@ -1218,7 +1218,19 @@
     "archiveSuccess": "Service archived",
     "editingId": "Editing service",
     "advancedDesc": "Full details, media and extras",
-    "simpleDesc": "Name, price and duration only"
+    "simpleDesc": "Name, price and duration only",
+    "photo": {
+      "title": "Photo",
+      "subtitle": "Shown to clients in the booking catalog. A square or landscape photo of the finished style works best.",
+      "upload": "Upload a photo",
+      "change": "Change photo",
+      "uploading": "Uploading...",
+      "remove": "Remove",
+      "urlLabel": "Or paste an image link",
+      "invalidType": "Only PNG, JPEG and WebP photos are supported",
+      "tooLarge": "The photo must be smaller than 8 MB",
+      "uploadError": "The photo could not be uploaded. Try again or paste an image link."
+    }
   },
   "expenses": {
     "title": "Expenses",
@@ -2631,7 +2643,16 @@
       },
       "bookAgain": "Book a new appointment",
       "callSalon": "Call the salon"
-    }
+    },
+    "chooseCategory": "Choose a category",
+    "allCategories": "All categories",
+    "showAll": "Show all services",
+    "searchPlaceholder": "Search a service",
+    "noSearchResult": "No service matches your search.",
+    "servicesCount": "{{count}} service(s)",
+    "fromPrice": "from {{price}}",
+    "readMore": "Read more",
+    "readLess": "Show less"
   },
   "waitlist": {
     "title": "Waitlist",

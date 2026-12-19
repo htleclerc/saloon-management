@@ -96,6 +96,67 @@ test.describe('Public booking page', () => {
         expect(posted!.termsAccepted).toBe(true);
     });
 
+    test('a large catalog opens on categories, with photos, search and foldable descriptions', async ({ page }) => {
+        const longDescription = 'Hair must be freshly washed and blow dried.\nBring 5 packs of pre-stretched braiding hair.\nHair is also sold at the salon ($6 per pack).\nNo appointment starting after 5:30 pm.';
+        const catalog = {
+            ...salonPayload,
+            categories: [
+                { id: 2, name: 'Knotless braids', displayOrder: 2 },
+                { id: 1, name: 'Box braids', displayOrder: 1 },
+                { id: 3, name: 'Kids', displayOrder: 3 },
+            ],
+            services: [
+                { id: 10, categoryId: 2, name: 'Knotless - Medium', description: longDescription, imageUrl: '/window.svg', price: 240, duration: 330, addonIds: [100] },
+                { id: 11, categoryId: 2, name: 'Knotless - Large', price: 180, duration: 270, addonIds: [] },
+                { id: 12, categoryId: 2, name: 'Knotless - Jumbo', price: 150, duration: 210, addonIds: [] },
+                { id: 20, categoryId: 1, name: 'Box braids - Small', price: 300, duration: 420, addonIds: [] },
+                { id: 21, categoryId: 1, name: 'Box braids - Medium', price: 220, duration: 300, addonIds: [] },
+                { id: 30, categoryId: 3, name: 'Kids cornrows', description: 'For children under 10.', price: 70, duration: 90, addonIds: [] },
+                { id: 31, categoryId: 3, name: 'Kids box braids', price: 120, duration: 180, addonIds: [] },
+                { id: 40, name: 'Touch up', price: 60, duration: 60, addonIds: [] },
+            ],
+        };
+        await page.route('**/api/public/salons/adorable-braids', route => route.fulfill({ json: catalog }));
+        await page.goto('/book/adorable-braids');
+
+        // Categories first, in display order, with the service count and lowest price
+        const grid = page.getByTestId('category-grid');
+        await expect(grid).toBeVisible();
+        await expect(grid.getByRole('button')).toHaveText([/Box braids/, /Knotless braids/, /Kids/, /Other services/]);
+        await expect(page.getByTestId('category-c2')).toContainText('3 service(s)');
+        await expect(page.getByTestId('category-c2')).toContainText('150');
+        await expect(page.getByTestId('category-c2').locator('img')).toHaveAttribute('src', '/window.svg');
+        await expect(page.getByRole('button', { name: /Knotless - Medium/ })).toHaveCount(0);
+
+        // Open a category: only its services, with photo and folded description
+        await page.getByTestId('category-c2').click();
+        await expect(page.getByRole('button', { name: /Knotless - Medium/ })).toBeVisible();
+        await expect(page.getByRole('button', { name: /Box braids - Small/ })).toHaveCount(0);
+        const card = page.getByTestId('service-card-10');
+        await expect(card.locator('img')).toHaveAttribute('src', '/window.svg');
+        await expect(card.getByRole('button', { name: 'Read more' })).toHaveAttribute('aria-expanded', 'false');
+        await card.getByRole('button', { name: 'Read more' }).click();
+        await expect(card.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+
+        // Select, go back to the categories: the category shows the selection
+        await page.getByRole('button', { name: /Knotless - Medium/ }).click();
+        await page.getByTestId('back-to-categories').click();
+        await expect(page.getByTestId('category-c2')).toContainText('1');
+        await expect(page.getByTestId('next-button')).toBeEnabled();
+
+        // Search across the whole catalog
+        await page.getByTestId('service-search').fill('kids');
+        await expect(page.getByTestId('search-results').getByRole('button', { pressed: false })).toHaveCount(2);
+        await page.getByTestId('service-search').fill('zzz');
+        await expect(page.getByTestId('search-results')).toContainText('No service matches');
+        await page.getByTestId('service-search').fill('');
+
+        // Show everything at once
+        await page.getByTestId('show-all-services').click();
+        await expect(page.getByRole('button', { name: /Touch up/ })).toBeVisible();
+        await expect(page.getByRole('button', { name: /Box braids - Small/ })).toBeVisible();
+    });
+
     test('shows a friendly message for an unknown salon', async ({ page }) => {
         await page.route('**/api/public/salons/unknown-salon', route => route.fulfill({ status: 404, json: { error: 'Salon not found' } }));
         await page.goto('/book/unknown-salon');

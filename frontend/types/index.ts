@@ -246,6 +246,8 @@ export interface Service {
     price: number;
     duration: number;  // minutes
     icon?: string;
+    /** Cover photo shown in the booking catalog */
+    imageUrl?: string;
     isActive: boolean;
     createdAt: Date;
     updatedAt: Date;

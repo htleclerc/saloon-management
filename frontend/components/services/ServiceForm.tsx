@@ -1,22 +1,30 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import {
     Sparkles,
     Clock,
     Euro,
-    Plus,
     Trash2,
     CheckCircle,
     Layout,
-    Layers
+    Layers,
+    ImageIcon,
+    Upload
 } from "lucide-react";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useTranslation } from "@/i18n";
+import { useAuth } from "@/context/AuthProvider";
+import { useToast } from "@/context/ToastProvider";
+import { storageService } from "@/lib/services/StorageService";
+import { downscaleImage } from "@/lib/utils/imageResize";
 import ServiceAddonPicker from "@/components/services/ServiceAddonPicker";
 import type { ServiceAddon, ServiceCategory } from "@/types";
+
+const MAX_PHOTO_SIZE = 8 * 1024 * 1024; // 8 MB before downscaling
+const ACCEPTED_PHOTO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 /** Typed payload emitted by the form (prices and durations are numbers, duration in minutes) */
 export interface ServiceFormData {
@@ -26,8 +34,8 @@ export interface ServiceFormData {
     duration: number;
     categoryId?: number;
     isActive: boolean;
-    image?: string;
-    gallery: string[];
+    /** Cover photo URL; empty string when the photo was removed */
+    image: string;
     addonIds: number[];
 }
 
@@ -51,13 +59,16 @@ interface FormState {
     categoryId: string;
     isActive: boolean;
     image: string;
-    gallery: string[];
     addonIds: number[];
 }
 
 export default function ServiceForm({ initialData, mode, onSubmit, onCancel, categories = [], addons, saving }: ServiceFormProps) {
     const { symbol } = useCurrency();
     const { t } = useTranslation();
+    const { activeSalonId } = useAuth();
+    const { showToast } = useToast();
+    const photoInputRef = useRef<HTMLInputElement>(null);
+    const [uploadingPhoto, setUploadingPhoto] = useState(false);
     const [formData, setFormData] = useState<FormState>({
         name: initialData?.name ?? "",
         description: initialData?.description ?? "",
@@ -66,12 +77,36 @@ export default function ServiceForm({ initialData, mode, onSubmit, onCancel, cat
         categoryId: initialData?.categoryId !== undefined ? String(initialData.categoryId) : "",
         isActive: initialData?.isActive ?? true,
         image: initialData?.image ?? "",
-        gallery: initialData?.gallery ?? [],
         addonIds: initialData?.addonIds ?? [],
     });
 
     const isAdvanced = mode === "advanced";
     const isEdit = !!initialData && initialData.name !== undefined;
+
+    const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+            if (!ACCEPTED_PHOTO_TYPES.includes(file.type)) {
+                showToast(t("common.error"), t("services.photo.invalidType"), "error");
+                return;
+            }
+            if (file.size > MAX_PHOTO_SIZE) {
+                showToast(t("common.error"), t("services.photo.tooLarge"), "error");
+                return;
+            }
+            setUploadingPhoto(true);
+            const resized = await downscaleImage(file);
+            const url = await storageService.uploadImage(resized, "services", `salons/${activeSalonId || "default"}`);
+            setFormData(prev => ({ ...prev, image: url }));
+        } catch (err) {
+            console.error("Service photo upload failed:", err);
+            showToast(t("common.error"), t("services.photo.uploadError"), "error");
+        } finally {
+            setUploadingPhoto(false);
+            if (photoInputRef.current) photoInputRef.current.value = "";
+        }
+    };
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -82,8 +117,7 @@ export default function ServiceForm({ initialData, mode, onSubmit, onCancel, cat
             duration: Math.max(0, Math.round(Number(formData.duration) || 0)),
             categoryId: formData.categoryId ? Number(formData.categoryId) : undefined,
             isActive: formData.isActive,
-            image: formData.image || undefined,
-            gallery: formData.gallery,
+            image: formData.image.trim(),
             addonIds: formData.addonIds,
         });
     };
@@ -201,53 +235,64 @@ export default function ServiceForm({ initialData, mode, onSubmit, onCancel, cat
                                     />
                                 </div>
 
-                                {/* Media Section */}
-                                <div className="md:col-span-2 space-y-6 pt-4">
-                                    <h4 className="text-sm font-black text-gray-900 border-l-4 border-color-primary pl-3">Media & Gallery</h4>
-
-                                    <div className="space-y-2">
-                                        <label className="text-xs font-bold text-gray-400 uppercase tracking-widest ml-1">Cover Image URL</label>
-                                        <div className="flex gap-4">
-                                            <input
-                                                type="text"
-                                                placeholder="https://images.unsplash.com/..."
-                                                className="flex-1 px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-primary font-medium text-gray-600 transition-all"
-                                                value={formData.image}
-                                                onChange={(e) => setFormData({ ...formData, image: e.target.value })}
-                                            />
-                                            {formData.image && (
-                                                <div className="w-16 h-16 rounded-2xl overflow-hidden shadow-md">
-                                                    <img src={formData.image} className="w-full h-full object-cover" alt="" />
-                                                </div>
-                                            )}
-                                        </div>
+                                {/* Cover photo shown in the booking catalog */}
+                                <div className="md:col-span-2 space-y-4 pt-4" data-testid="service-photo">
+                                    <div>
+                                        <h4 className="text-sm font-black text-gray-900 border-l-4 border-color-primary pl-3 flex items-center gap-2">
+                                            <ImageIcon className="w-4 h-4" /> {t("services.photo.title")}
+                                        </h4>
+                                        <p className="text-xs text-gray-500 mt-1 pl-4">{t("services.photo.subtitle")}</p>
                                     </div>
 
-                                    <div className="space-y-4">
-                                        <label className="text-xs font-bold text-gray-400 uppercase tracking-widest ml-1">Gallery Preview</label>
-                                        <div className="grid grid-cols-4 md:grid-cols-6 gap-4">
-                                            {formData.gallery.map((img: string, idx: number) => (
-                                                <div key={idx} className="aspect-square rounded-2xl overflow-hidden relative group">
-                                                    <img src={img} className="w-full h-full object-cover" alt="" />
-                                                    <button
+                                    <div className="flex flex-col sm:flex-row items-start gap-4">
+                                        <div className="w-28 h-28 rounded-2xl overflow-hidden bg-gray-50 border border-gray-100 shrink-0 flex items-center justify-center text-gray-300">
+                                            {formData.image
+                                                ? <img src={formData.image} className="w-full h-full object-cover" alt={formData.name} />
+                                                : <ImageIcon className="w-8 h-8" />}
+                                        </div>
+                                        <div className="flex-1 w-full space-y-3">
+                                            <input
+                                                ref={photoInputRef}
+                                                type="file"
+                                                accept={ACCEPTED_PHOTO_TYPES.join(",")}
+                                                className="hidden"
+                                                onChange={handlePhotoSelected}
+                                                data-testid="service-photo-input"
+                                            />
+                                            <div className="flex flex-wrap gap-2">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    disabled={uploadingPhoto}
+                                                    onClick={() => photoInputRef.current?.click()}
+                                                >
+                                                    <Upload className="w-4 h-4" />
+                                                    {uploadingPhoto ? t("services.photo.uploading") : formData.image ? t("services.photo.change") : t("services.photo.upload")}
+                                                </Button>
+                                                {formData.image && (
+                                                    <Button
                                                         type="button"
-                                                        className="absolute inset-0 bg-red-500/80 text-white opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
-                                                        onClick={() => {
-                                                            const newGallery = [...formData.gallery];
-                                                            newGallery.splice(idx, 1);
-                                                            setFormData({ ...formData, gallery: newGallery });
-                                                        }}
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={() => setFormData({ ...formData, image: "" })}
                                                     >
-                                                        <Trash2 className="w-5 h-5" />
-                                                    </button>
-                                                </div>
-                                            ))}
-                                            <button
-                                                type="button"
-                                                className="aspect-square rounded-2xl bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center text-gray-400 hover:bg-gray-100 transition-colors group"
-                                            >
-                                                <Plus className="w-6 h-6 group-hover:scale-110 transition-transform" />
-                                            </button>
+                                                        <Trash2 className="w-4 h-4" />
+                                                        {t("services.photo.remove")}
+                                                    </Button>
+                                                )}
+                                            </div>
+                                            <div className="space-y-1">
+                                                <label className="text-xs font-bold text-gray-400 uppercase tracking-widest ml-1" htmlFor="service-photo-url">{t("services.photo.urlLabel")}</label>
+                                                <input
+                                                    id="service-photo-url"
+                                                    type="url"
+                                                    placeholder="https://..."
+                                                    className="w-full px-4 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-primary font-medium text-gray-600 transition-all"
+                                                    value={formData.image.startsWith("data:") ? "" : formData.image}
+                                                    onChange={(e) => setFormData({ ...formData, image: e.target.value })}
+                                                />
+                                            </div>
                                         </div>
                                     </div>
                                 </div>

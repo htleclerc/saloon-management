@@ -5,6 +5,12 @@
 import { z } from 'zod';
 import { nameSchema, salonIdSchema, nonNegativeNumberSchema, positiveIntSchema } from './base.schemas';
 
+/** Cover photo: an uploaded file URL, a pasted link, or a data URI in local demo mode. Empty clears it. */
+export const serviceImageSchema = z.string().trim().refine(
+    (val) => val === '' || /^(https?:\/\/|\/|data:image\/)/i.test(val),
+    { message: 'Photo must be an image link (https://...)' }
+);
+
 /** Service create */
 export const ServiceCreateSchema = z.object({
     salonId: salonIdSchema,
@@ -14,6 +20,7 @@ export const ServiceCreateSchema = z.object({
     price: nonNegativeNumberSchema,
     duration: positiveIntSchema,
     icon: z.string().optional(),
+    imageUrl: serviceImageSchema.optional(),
     isActive: z.boolean().default(true),
 });
 
@@ -25,6 +32,7 @@ export const ServiceUpdateSchema = z.object({
     price: nonNegativeNumberSchema.optional(),
     duration: positiveIntSchema.optional(),
     icon: z.string().optional(),
+    imageUrl: serviceImageSchema.optional(),
     isActive: z.boolean().optional(),
 });
 

@@ -937,7 +937,9 @@ function BookAppointmentContent() {
                                                 <Heart className="w-5 h-5 fill-current" />
                                             </div>
                                         )}
-                                        <div className="text-3xl mb-4">{service.image || "✂️"}</div>
+                                        {service.imageUrl
+                                            ? <img src={service.imageUrl} alt="" loading="lazy" className="w-full h-28 object-cover rounded-lg mb-4" />
+                                            : <div className="text-3xl mb-4">{service.image || "✂️"}</div>}
                                         <div className="flex items-center gap-2 mb-2">
                                             <h3 className="text-lg font-bold text-gray-900 line-clamp-1">{service.name}</h3>
                                             {isFavorite && <span className="text-[10px] bg-secondary-light text-color-secondary px-1.5 py-0.5 rounded-full font-bold uppercase">Fav</span>}

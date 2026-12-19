@@ -87,7 +87,7 @@ export default function ServicesPage() {
             return {
                 ...service,
                 description: service.description || `Professional ${service.name} service`,
-                image: (service as Service & { image?: string }).image || null,
+                image: service.imageUrl || null,
                 rating: 5.0, // Assuming a baseline 5.0 since no distinct review endpoint per service is currently implemented
                 popularity: Math.round(stat.percentage || 0),
                 color: idx % 2 === 0 ? "from-[var(--color-primary)] to-[var(--color-primary-dark)]" : "from-[var(--color-secondary)] to-[var(--color-secondary-dark)]",

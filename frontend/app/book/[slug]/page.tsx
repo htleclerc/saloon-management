@@ -7,6 +7,7 @@ import { useTranslation } from "@/i18n";
 import { calculateBookingTotals, calculateDeposit, formatDurationMinutes } from "@/lib/domain/rules/pricingRules";
 import type { PublicSalonPayload, PublicService, PublicAddon, PublicBookingResult } from "@/lib/public-booking/server";
 import type { AvailabilitySlot } from "@/lib/domain/rules/availabilityRules";
+import PublicServiceCatalog from "@/components/booking/PublicServiceCatalog";
 
 type Step = 'services' | 'extras' | 'stylist' | 'schedule' | 'details' | 'done';
 
@@ -278,12 +279,6 @@ export default function PublicBookingPage() {
         );
     }
 
-    const categories = [...payload.categories].sort((a, b) => a.displayOrder - b.displayOrder);
-    const uncategorized = payload.services.filter(s => !s.categoryId || !categories.some(c => c.id === s.categoryId));
-    const groupedServices: { key: string; name: string; services: PublicService[] }[] = [
-        ...categories.map(c => ({ key: `c${c.id}`, name: c.name, services: payload.services.filter(s => s.categoryId === c.id) })).filter(g => g.services.length > 0),
-        ...(uncategorized.length > 0 ? [{ key: 'other', name: t('publicBooking.otherServices'), services: uncategorized }] : []),
-    ];
     const morning = slots.filter(s => Number(s.time.slice(0, 2)) < 12);
     const afternoon = slots.filter(s => Number(s.time.slice(0, 2)) >= 12);
     const selectedWorker = payload.workers.find(w => w.id === selectedWorkerId);
@@ -326,43 +321,15 @@ export default function PublicBookingPage() {
                     </ol>
                 )}
 
-                {/* Step: services */}
+                {/* Step: services (categories first, then the services of the category) */}
                 {step === 'services' && (
-                    <section className="space-y-6" data-testid="step-services">
-                        <h2 className="text-lg font-bold text-gray-900">{t('publicBooking.selectServices')}</h2>
-                        {groupedServices.length === 0 && <p className="text-gray-500">{t('publicBooking.noServices')}</p>}
-                        {groupedServices.map(group => (
-                            <div key={group.key} className="space-y-2">
-                                <h3 className="text-xs font-black uppercase tracking-widest text-gray-400">{group.name}</h3>
-                                <div className="space-y-2">
-                                    {group.services.map(service => {
-                                        const selected = selectedServiceIds.includes(service.id);
-                                        return (
-                                            <button
-                                                key={service.id}
-                                                type="button"
-                                                onClick={() => toggleService(service.id)}
-                                                aria-pressed={selected}
-                                                className={`w-full text-left p-4 rounded-2xl border-2 bg-white transition-all flex items-start gap-3 ${selected ? 'border-[var(--color-primary)] shadow-md' : 'border-gray-100 hover:border-[var(--color-primary-light)]'}`}
-                                            >
-                                                <span className={`mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${selected ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-white' : 'border-gray-300'}`}>
-                                                    {selected && <Check className="w-3.5 h-3.5" />}
-                                                </span>
-                                                <span className="flex-1 min-w-0">
-                                                    <span className="flex items-start justify-between gap-3">
-                                                        <span className="font-bold text-gray-900">{service.name}</span>
-                                                        <span className="font-black text-[var(--color-primary)] shrink-0">{formatMoney(service.price)}</span>
-                                                    </span>
-                                                    <span className="block text-xs text-gray-500 mt-0.5 flex items-center gap-1"><Clock className="w-3 h-3" /> {formatDurationMinutes(service.duration)}</span>
-                                                    {service.description && <span className="block text-sm text-gray-600 mt-2 whitespace-pre-line">{service.description}</span>}
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        ))}
-                    </section>
+                    <PublicServiceCatalog
+                        categories={payload.categories}
+                        services={payload.services}
+                        selectedIds={selectedServiceIds}
+                        onToggle={toggleService}
+                        formatMoney={formatMoney}
+                    />
                 )}
 
                 {/* Step: extras */}

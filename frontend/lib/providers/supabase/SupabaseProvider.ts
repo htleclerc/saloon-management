@@ -1279,6 +1279,7 @@ export class SupabaseProvider implements IDataProvider {
             price: data.price,
             duration: data.duration,
             icon: data.icon,
+            image_url: data.imageUrl || null,
             is_active: data.isActive ?? true
         };
 
@@ -1301,6 +1302,7 @@ export class SupabaseProvider implements IDataProvider {
         if (data.price !== undefined) dbService.price = data.price;
         if (data.duration !== undefined) dbService.duration = data.duration;
         if (data.icon !== undefined) dbService.icon = data.icon;
+        if (data.imageUrl !== undefined) dbService.image_url = data.imageUrl || null;
         if (data.isActive !== undefined) dbService.is_active = data.isActive;
 
         const { data: updated, error } = await supabase
@@ -2145,6 +2147,7 @@ export class SupabaseProvider implements IDataProvider {
             price: db.price,
             duration: db.duration,
             icon: db.icon,
+            imageUrl: db.image_url || undefined,
             isActive: db.is_active,
             createdAt: new Date(db.created_at),
             updatedAt: new Date(db.updated_at),
@@ -2162,6 +2165,7 @@ export class SupabaseProvider implements IDataProvider {
         if (service.price !== undefined) db.price = service.price;
         if (service.duration !== undefined) db.duration = service.duration;
         if (service.icon !== undefined) db.icon = service.icon;
+        if (service.imageUrl !== undefined) db.image_url = service.imageUrl || null;
         if (service.isActive !== undefined) db.is_active = service.isActive;
         if (service.createdBy !== undefined) db.created_by = service.createdBy;
         if (service.updatedBy !== undefined) db.updated_by = service.updatedBy;

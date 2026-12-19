@@ -1192,7 +1192,19 @@
     "archiveSuccess": "Servicio archivado",
     "editingId": "Editando servicio",
     "advancedDesc": "Detalles completos, medios y extras",
-    "simpleDesc": "Solo nombre, precio y duración"
+    "simpleDesc": "Solo nombre, precio y duración",
+    "photo": {
+      "title": "Foto",
+      "subtitle": "Se muestra a las clientas en el catálogo de reservas. Una foto cuadrada u horizontal del estilo terminado queda mejor.",
+      "upload": "Subir una foto",
+      "change": "Cambiar la foto",
+      "uploading": "Subiendo...",
+      "remove": "Quitar",
+      "urlLabel": "O pegar el enlace de una imagen",
+      "invalidType": "Solo se aceptan fotos PNG, JPEG y WebP",
+      "tooLarge": "La foto debe pesar menos de 8 MB",
+      "uploadError": "No se pudo subir la foto. Inténtalo de nuevo o pega el enlace de una imagen."
+    }
   },
   "expenses": {
     "title": "Gastos",
@@ -2631,7 +2643,16 @@
       },
       "bookAgain": "Reservar una nueva cita",
       "callSalon": "Llamar al salón"
-    }
+    },
+    "chooseCategory": "Elige una categoría",
+    "allCategories": "Todas las categorías",
+    "showAll": "Ver todos los servicios",
+    "searchPlaceholder": "Buscar un servicio",
+    "noSearchResult": "Ningún servicio coincide con tu búsqueda.",
+    "servicesCount": "{{count}} servicio(s)",
+    "fromPrice": "desde {{price}}",
+    "readMore": "Leer más",
+    "readLess": "Ver menos"
   },
   "waitlist": {
     "title": "Lista de espera",

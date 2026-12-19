@@ -194,6 +194,7 @@ CREATE TABLE services (
     price DECIMAL(10,2) NOT NULL,
     duration INTEGER NOT NULL, -- in minutes
     icon VARCHAR(100),
+    image_url TEXT, -- cover photo of the booking catalog (migrations/20261220_service_photos.sql)
     is_active BOOLEAN DEFAULT TRUE,
     created_by VARCHAR(100),
     updated_by VARCHAR(100),

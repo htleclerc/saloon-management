@@ -49,6 +49,8 @@ export interface PublicService {
     categoryId?: number;
     name: string;
     description?: string;
+    /** Cover photo shown in the catalog */
+    imageUrl?: string;
     price: number;
     duration: number;
     addonIds: number[];
@@ -123,7 +125,7 @@ export async function getPublicSalon(admin: Admin, slug: string): Promise<Public
     const [{ data: settings }, { data: categories }, { data: services }, { data: addons }, { data: links }, { data: workers }] = await Promise.all([
         admin.from('salon_settings').select('*').eq('salon_id', salon.id).maybeSingle(),
         admin.from('service_categories').select('id, name, display_order').eq('salon_id', salon.id).eq('is_active', true).order('display_order'),
-        admin.from('services').select('id, category_id, name, description, price, duration').eq('salon_id', salon.id).eq('is_active', true).order('name'),
+        admin.from('services').select('id, category_id, name, description, image_url, price, duration').eq('salon_id', salon.id).eq('is_active', true).order('name'),
         admin.from('service_addons').select('id, name, description, extra_price, extra_duration, display_order').eq('salon_id', salon.id).eq('is_active', true).order('display_order'),
         admin.from('service_addon_links').select('service_id, addon_id'),
         admin.from('workers').select('id, name, avatar_url, specialties').eq('salon_id', salon.id).eq('status', 'Active').eq('is_active', true).order('name'),
@@ -160,11 +162,12 @@ export async function getPublicSalon(admin: Admin, slug: string): Promise<Public
             cancellationHours: settings?.cancellation_hours === null || settings?.cancellation_hours === undefined ? 24 : num(settings.cancellation_hours, 24),
         },
         categories: (categories || []).map((c: { id: number; name: string; display_order: number | null }) => ({ id: c.id, name: c.name, displayOrder: c.display_order ?? 0 })),
-        services: (services || []).map((s: { id: number; category_id: number | null; name: string; description: string | null; price: unknown; duration: unknown }) => ({
+        services: (services || []).map((s: { id: number; category_id: number | null; name: string; description: string | null; image_url: string | null; price: unknown; duration: unknown }) => ({
             id: s.id,
             categoryId: s.category_id ?? undefined,
             name: s.name,
             description: s.description || undefined,
+            imageUrl: s.image_url || undefined,
             price: num(s.price),
             duration: num(s.duration),
             addonIds: linksByService.get(s.id) || [],

@@ -53,6 +53,7 @@ function AddServiceContent() {
                 price: data.price,
                 duration: data.duration,
                 categoryId: data.categoryId,
+                imageUrl: data.image || undefined,
                 isActive: data.isActive,
             });
             if (data.addonIds.length > 0) {
