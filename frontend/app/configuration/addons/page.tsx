@@ -219,8 +219,9 @@ export default function AddonsConfigPage() {
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.name")}</label>
+                            <label htmlFor="addon-name" className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.name")}</label>
                             <input
+                                id="addon-name"
                                 type="text"
                                 value={form.name}
                                 onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -232,8 +233,9 @@ export default function AddonsConfigPage() {
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.description")}</label>
+                            <label htmlFor="addon-description" className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.description")}</label>
                             <textarea
+                                id="addon-description"
                                 value={form.description}
                                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                                 disabled={!canModify}
@@ -245,8 +247,9 @@ export default function AddonsConfigPage() {
 
                         <div className="grid grid-cols-2 gap-4">
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.extraPrice", { currency: symbol() })}</label>
+                                <label htmlFor="addon-extra-price" className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.extraPrice", { currency: symbol() })}</label>
                                 <input
+                                id="addon-extra-price"
                                     type="number"
                                     min={0}
                                     step="0.01"
@@ -257,8 +260,9 @@ export default function AddonsConfigPage() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.extraDuration")}</label>
+                                <label htmlFor="addon-extra-duration" className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.extraDuration")}</label>
                                 <input
+                                id="addon-extra-duration"
                                     type="number"
                                     min={0}
                                     step={5}
@@ -271,8 +275,9 @@ export default function AddonsConfigPage() {
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.displayOrder")}</label>
+                            <label htmlFor="addon-display-order" className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.displayOrder")}</label>
                             <input
+                                id="addon-display-order"
                                 type="number"
                                 min={0}
                                 value={form.displayOrder}
