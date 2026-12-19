@@ -14,7 +14,8 @@
 | 2 | Parcours cliente multi-salons (salons listés avec ville et adresse, salon unique auto-sélectionné, étape styliste ouverte aux clientes), acompte fixe ou pourcentage configuré par salon et payé via Stripe Checkout (webhook qui confirme la réservation, simulation en mode démo), mentions obligatoires à accepter | ✅ Livré |
 | 3 | Manager : seconde styliste ajoutée depuis le détail du rendez-vous (styliste réservée = principale, vérification de disponibilité), synchronisation réelle des équipes et prestations sur Supabase, paramètre « les managers voient les finances » appliqué au menu | ✅ Livré (planning styliste et notification à l'ajout restent à faire) |
 | 3b | **Page publique de réservation** `/book/<slug>` par salon, sans compte (catalogue, extras, styliste ou « n'importe qui », créneaux calculés côté serveur, coordonnées, mentions, acompte Stripe), lien + QR code dans Configuration > Atelier. Guide : [TESTING_BOOKING.md](TESTING_BOOKING.md) | ✅ Livré |
-| 4 | Confort (liste d'attente, indisponibilités, catalogue photos, import Acuity) | ⏸️ |
+| 4a | **Page publique prête pour la production** : e-mails Brevo (reçu cliente + avis salon, confirmation à l'acompte payé, annulation, déplacement, liste d'attente), **lien de gestion cliente** `/book/<slug>/manage/<token>` (annuler / déplacer dans le délai fixé par le salon, sort de l'acompte expliqué), **liste d'attente** persistée (table `booking_waitlist`, panneau sur la page publique quand aucun créneau, page salon Rendez-vous > Liste d'attente), paramètre « délai d'annulation en ligne », limitation de débit sur les routes publiques | ✅ Livré |
+| 4b | Confort restant : indisponibilités de prestation sur une période, catalogue avec photos, rappels SMS, planning styliste alimenté par les réservations + notification à l'ajout. L'import du catalogue Acuity est abandonné : le relevé ne contient pas les noms des prestations (seulement catégorie, durée, prix, description) | ⏸️ |
 
 Décisions prises avec le propriétaire du projet (2026-10-16) : add-ons définis par salon et rattachés aux prestations ; acompte configurable en montant fixe ou en pourcentage ; le pourcentage de partage styliste / salon existe déjà (`sharingKey`, `income_worker_shares`) et n'est pas redéveloppé.
 État de l'art des solutions américaines : [US_BOOKING_MARKET_BENCHMARK.md](US_BOOKING_MARKET_BENCHMARK.md).
@@ -81,6 +82,9 @@ Observations utiles :
 | RG-B13 | Liste d'attente quand aucun créneau n'est disponible sur la date voulue | Acuity étape 5 | Could (le type `waitlist` existe déjà dans les créneaux) |
 | RG-B14 | Indisponibilité d'une prestation sur une période | Acuity catalogue | Could |
 | RG-B15 | Catégories de prestations affichées en premier, puis liste, avec photo et description longue | Acuity étapes 1 et 2 | Should |
+| RG-B16 | La cliente reçoit un e-mail de confirmation avec un **lien de gestion** pour annuler ou déplacer son rendez-vous, dans un délai fixé par le salon (défaut 24 h) | Acuity (e-mail de confirmation) | Should |
+| RG-B17 | Le salon est prévenu par e-mail d'une réservation, annulation, déplacement ou demande de liste d'attente en ligne | Pratique US (Booksy, Square) | Should |
+| RG-B18 | Les routes publiques sont protégées contre l'abus (limitation de débit par adresse IP) | Exigence technique | Must avant exposition |
 
 ---
 
@@ -127,8 +131,17 @@ Observations utiles :
 4. Planning styliste : vue « Mon planning » alimentée par les réservations ; notification in-app à l'ajout sur une prestation.
 5. Paramètre « managers voient les finances », appliqué à la navigation et aux règles.
 
-### Lot 4 - Confort (RG-B13 à B15)
-Liste d'attente persistée, indisponibilités de prestation, catalogue avec photos et catégories en premier, import du catalogue Acuity (fichier CSV fourni) comme seed de démo.
+### Lot 4a - Page publique prête pour la production (RG-B13, RG-B16 à B18) - livré
+1. Migration `20261020_public_booking_manage_waitlist.sql` : `bookings.manage_token` (UUID unique), `cancelled_at`, `cancellation_reason` ; `salon_settings.cancellation_hours` (défaut 24) ; table `booking_waitlist`.
+2. Règles pures `lib/domain/rules/publicBookingRules.ts` : `decideSelfService` (statut, passé, délai), `statusAfterClientReschedule` (Confirmed → Rescheduled), `depositOutcomeOnCancel` (acompte payé remboursable si délai respecté, conservé sinon ; acompte en attente abandonné).
+3. Routes publiques : `GET/POST .../manage/[token]`, `.../manage/[token]/cancel`, `.../manage/[token]/reschedule`, `POST .../waitlist`, toutes limitées par IP (`lib/public-booking/rateLimit.ts` : 120 lectures / min, 10 écritures / 10 min, fenêtre glissante en mémoire).
+4. E-mails `lib/public-booking/emails.ts` (Brevo, modèles `booking-received`, `booking-confirmed`, `booking-cancelled`, `booking-rescheduled`, `booking-new-salon`, `waitlist-received`, en/fr/es) : respect de `send_email_confirmations` et de la configuration Brevo du salon ; confirmation envoyée par le webhook Stripe quand l'acompte est payé.
+5. UI publique : page `/book/[slug]/manage/[token]` (détail, déplacer vers un créneau libre, annuler avec motif, messages de blocage), lien de gestion affiché à la confirmation, panneau « Rejoindre la liste d'attente » dans l'étape date quand aucun créneau n'est libre.
+6. UI salon : page `/appointments/waitlist` (statuts en attente / contactée / réservée / annulée, lien vers le rendez-vous créé), bouton depuis Rendez-vous ; champ « Délai d'annulation en ligne » dans Configuration > Atelier.
+7. Tests : `publicBookingRules.test.ts`, `rateLimit.test.ts`, `WaitlistService.test.ts`, E2E `e2e/public-booking-manage.spec.ts` (liste d'attente, déplacement, annulation, délai dépassé, lien inconnu).
+
+### Lot 4b - Confort restant (RG-B14, RG-B15)
+Indisponibilités de prestation sur une période, catalogue avec photos, rappels SMS, planning styliste alimenté par les réservations et notification à l'ajout sur une prestation partagée.
 
 ---
 
@@ -142,4 +155,4 @@ Liste d'attente persistée, indisponibilités de prestation, catalogue avec phot
 
 ---
 
-**Dernière mise à jour** : 2026-10-16
+**Dernière mise à jour** : 2026-12-19

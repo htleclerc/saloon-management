@@ -9,7 +9,7 @@
 | Niveau | Commande | Ce qui est couvert | Prérequis |
 |--------|----------|--------------------|-----------|
 | Unitaires (Vitest) | `npm run test` | Règles de prix et d'acompte, calcul des créneaux, services métier (add-ons, acompte, équipe), validation Zod | Aucun |
-| E2E page publique (Playwright, API mockées) | `npx playwright test e2e/public-booking.spec.ts` | Parcours complet d'une cliente sur `/book/[slug]` : prestation → extra → styliste → créneau → coordonnées → mentions → confirmation | Node + Chromium Playwright, variables Supabase factices (voir § 3) |
+| E2E page publique (Playwright, API mockées) | `npx playwright test e2e/public-booking.spec.ts e2e/public-booking-manage.spec.ts` | Parcours complet d'une cliente sur `/book/[slug]` (prestation → extra → styliste → créneau → coordonnées → mentions → confirmation), liste d'attente quand aucun créneau, lien de gestion (déplacer, annuler, délai dépassé, lien inconnu) | Node + Chromium Playwright, variables Supabase factices (voir § 3) |
 | Manuel sur données réelles | navigateur | Création en base, acompte Stripe, webhook, affichage côté salon | Projet Supabase + migrations, clés Stripe test |
 
 Les tests unitaires du booking :
@@ -21,6 +21,9 @@ lib/services/BookingService.addons.test.ts   extras figés sur la réservation
 lib/services/BookingService.deposit.test.ts  règle d'acompte et confirmation au paiement
 lib/services/BookingService.team.test.ts     seconde styliste, disponibilité, synchronisation des jonctions
 lib/services/ServiceService.addons.test.ts   catalogue d'extras
+lib/domain/rules/publicBookingRules.test.ts  annulation / déplacement par la cliente, sort de l'acompte
+lib/public-booking/rateLimit.test.ts         limitation de débit des routes publiques
+lib/services/WaitlistService.test.ts         liste d'attente (statuts, réservation liée)
 ```
 
 ---
@@ -44,6 +47,28 @@ Scénario manuel :
    - Sans fournisseur de paiement configuré : écran « Réservation reçue », acompte signalé « simulé » ou « à encaisser ».
    - Avec Stripe test : redirection vers Checkout, carte `4242 4242 4242 4242`, retour sur `/book/<slug>?deposit=success`.
 6. Côté salon, Rendez-vous : la réservation apparaît en `Pending` avec le badge d'acompte ; après le webhook Stripe elle passe en `Confirmed`.
+7. Si `BREVO_API_KEY` est définie (ou une clé Brevo propre au salon dans Configuration > E-mails) et que « e-mails de confirmation » est actif : la cliente reçoit « Réservation reçue » avec le lien de gestion, le salon (adresse e-mail du salon) reçoit « Nouvelle réservation en ligne ». Quand l'acompte est payé, le webhook envoie « Rendez-vous confirmé ».
+
+### 2b. Lien de gestion cliente (annuler / déplacer)
+
+Chaque réservation porte un jeton secret (`bookings.manage_token`). Le lien **`/book/<slug>/manage/<token>`** est affiché à la confirmation et envoyé par e-mail.
+
+- `GET /api/public/salons/<slug>/manage/<token>` : détail du rendez-vous et ce que la cliente peut encore faire (`canCancel`, `canReschedule`, `blockedReason` : `past`, `tooLate`, `status`).
+- `POST .../manage/<token>/reschedule` `{ date, time }` : vérifie le délai, la fenêtre de réservation et la disponibilité (la réservation elle-même ne bloque pas son nouveau créneau), puis déplace. Un rendez-vous `Confirmed` repasse en `Rescheduled` pour que le salon le reconfirme.
+- `POST .../manage/<token>/cancel` `{ reason? }` : passe en `Cancelled`, renseigne `cancelled_at` et `cancellation_reason`. Sort de l'acompte renvoyé dans `depositOutcome` : `refundable` (délai respecté), `kept` (annulation tardive), `dropped` (jamais payé), `none`.
+- Le délai se règle dans Configuration > Atelier > « Délai d'annulation en ligne (heures) » (`salon_settings.cancellation_hours`, défaut 24, 0 = jusqu'au début du rendez-vous).
+
+Scénario manuel : réserver depuis la page publique, ouvrir le lien de gestion, déplacer vers un autre créneau (le créneau initial doit redevenir libre pour les autres clientes), puis annuler ; vérifier côté salon le statut et l'historique « cancelled / rescheduled » (`interaction_history`, `user_code = PUBLIC`).
+
+### 2c. Liste d'attente
+
+Quand aucun créneau n'est libre à la date choisie, la page publique propose « Rejoindre la liste d'attente » (prénom, nom, téléphone, e-mail). `POST /api/public/salons/<slug>/waitlist` crée une ligne `booking_waitlist` (prestations, extras, styliste souhaitée, durée et prix recalculés, cliente retrouvée ou créée).
+
+Côté salon : Rendez-vous > bouton **Liste d'attente** (`/appointments/waitlist`). Statuts : en attente → contactée → réservée (avec le numéro du rendez-vous créé) ou annulée. En mode `demo-local` la liste vit dans le navigateur ; les demandes publiques, elles, arrivent toujours dans Supabase.
+
+### 2d. Limitation de débit
+
+Les routes publiques refusent au-delà de 120 lectures par minute et 10 écritures par 10 minutes par adresse IP (`429`, en-tête `Retry-After`). La fenêtre est en mémoire par processus : sur un déploiement multi-instances ou serverless, ajouter une limite au niveau du proxy ou du WAF.
 
 ---
 
@@ -55,7 +80,7 @@ Le test mocke les trois routes API : pas besoin de Supabase ni de Stripe, mais l
 cd frontend
 npm install
 NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY=dummy \
-  npx playwright test e2e/public-booking.spec.ts
+  npx playwright test e2e/public-booking.spec.ts e2e/public-booking-manage.spec.ts
 ```
 
 Playwright démarre `npm run dev` tout seul (voir `playwright.config.ts`). Pour voir le navigateur : ajouter `--headed`, ou `--ui`.
@@ -95,6 +120,7 @@ Exécuter dans l'ordre sur Supabase :
 supabase/migrations/20261017_service_addons.sql
 supabase/migrations/20261018_booking_deposit.sql
 supabase/migrations/20261019_booking_team.sql
+supabase/migrations/20261020_public_booking_manage_waitlist.sql
 ```
 Les seeds `seed_v2.sql` créent le salon `demo-salon` (slug utilisable sur la page publique).
 
@@ -102,8 +128,9 @@ Les seeds `seed_v2.sql` créent le salon `demo-salon` (slug utilisable sur la pa
 
 ## 7. Points connus
 
-- Pas de limitation de débit sur les routes publiques : à ajouter avant une exposition à grande échelle (middleware ou proxy).
-- La page publique ne gère pas encore la liste d'attente ni la reprogrammation par la cliente.
-- Les rappels SMS/e-mail ne sont pas branchés sur les réservations publiques.
+- La limitation de débit est en mémoire par processus (voir § 2d) : prévoir une limite au proxy pour un déploiement multi-instances.
+- Les e-mails partent en anglais, français ou espagnol selon la langue de la page publique ; la confirmation envoyée par le webhook Stripe est en anglais (la langue n'est pas stockée sur la réservation).
+- Les rappels SMS ne sont pas branchés sur les réservations publiques.
+- Le remboursement d'un acompte « remboursable » reste une action manuelle du salon (pas de refund Stripe automatique).
 
-**Dernière mise à jour** : 2026-10-16
+**Dernière mise à jour** : 2026-12-19
