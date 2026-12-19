@@ -7,6 +7,7 @@
 
 import { supabase, isSupabaseConfigured } from '@/lib/supabase/client';
 import type { IDataProvider } from '@/lib/providers/types';
+import { normalizeUnavailablePeriods } from '@/lib/domain/rules/serviceAvailabilityRules';
 import type {
     User, UserSalon, Salon, SalonSettings, SalonStats,
     SalonWorker, WorkerStats,
@@ -1280,6 +1281,7 @@ export class SupabaseProvider implements IDataProvider {
             duration: data.duration,
             icon: data.icon,
             image_url: data.imageUrl || null,
+            unavailable_periods: normalizeUnavailablePeriods(data.unavailablePeriods),
             is_active: data.isActive ?? true
         };
 
@@ -1303,6 +1305,7 @@ export class SupabaseProvider implements IDataProvider {
         if (data.duration !== undefined) dbService.duration = data.duration;
         if (data.icon !== undefined) dbService.icon = data.icon;
         if (data.imageUrl !== undefined) dbService.image_url = data.imageUrl || null;
+        if (data.unavailablePeriods !== undefined) dbService.unavailable_periods = normalizeUnavailablePeriods(data.unavailablePeriods);
         if (data.isActive !== undefined) dbService.is_active = data.isActive;
 
         const { data: updated, error } = await supabase
@@ -2148,6 +2151,7 @@ export class SupabaseProvider implements IDataProvider {
             duration: db.duration,
             icon: db.icon,
             imageUrl: db.image_url || undefined,
+            unavailablePeriods: normalizeUnavailablePeriods(db.unavailable_periods),
             isActive: db.is_active,
             createdAt: new Date(db.created_at),
             updatedAt: new Date(db.updated_at),
@@ -2166,6 +2170,7 @@ export class SupabaseProvider implements IDataProvider {
         if (service.duration !== undefined) db.duration = service.duration;
         if (service.icon !== undefined) db.icon = service.icon;
         if (service.imageUrl !== undefined) db.image_url = service.imageUrl || null;
+        if (service.unavailablePeriods !== undefined) db.unavailable_periods = normalizeUnavailablePeriods(service.unavailablePeriods);
         if (service.isActive !== undefined) db.is_active = service.isActive;
         if (service.createdBy !== undefined) db.created_by = service.createdBy;
         if (service.updatedBy !== undefined) db.updated_by = service.updatedBy;

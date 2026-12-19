@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { Calendar, Check, ChevronLeft, ChevronRight, Clock, Layers, MapPin, Phone, Scissors, User, Users, AlertCircle, CreditCard, CheckCircle2 } from "lucide-react";
+import { Calendar, CalendarOff, Check, ChevronLeft, ChevronRight, Clock, Layers, MapPin, Phone, Scissors, User, Users, AlertCircle, CreditCard, CheckCircle2 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { calculateBookingTotals, calculateDeposit, formatDurationMinutes } from "@/lib/domain/rules/pricingRules";
-import type { PublicSalonPayload, PublicService, PublicAddon, PublicBookingResult } from "@/lib/public-booking/server";
+import type { PublicSalonPayload, PublicService, PublicAddon, PublicBookingResult, PublicServiceClosure } from "@/lib/public-booking/server";
 import type { AvailabilitySlot } from "@/lib/domain/rules/availabilityRules";
 import PublicServiceCatalog from "@/components/booking/PublicServiceCatalog";
 
@@ -48,6 +48,8 @@ export default function PublicBookingPage() {
     const [date, setDate] = useState<string>(todayIso());
     const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
     const [slotsLoading, setSlotsLoading] = useState(false);
+    // Set when a selected service is closed on the chosen day (RG-B14)
+    const [closure, setClosure] = useState<PublicServiceClosure | null>(null);
     const [time, setTime] = useState<string>('');
     const [client, setClient] = useState<ClientForm>(EMPTY_CLIENT);
     const [acceptedTerms, setAcceptedTerms] = useState<boolean[]>([]);
@@ -102,6 +104,30 @@ export default function PublicBookingPage() {
         }
     }, [currency, language]);
 
+    // "2026-11-01" -> "November 1, 2026" in the visitor's language
+    const formatDay = useCallback((iso: string) => {
+        try {
+            return new Intl.DateTimeFormat(language === 'fr' ? 'fr-FR' : language === 'es' ? 'es-ES' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+        } catch {
+            return iso;
+        }
+    }, [language]);
+
+    // Upcoming closure of a service, announced on its card before the date step
+    const renderServiceNotice = useCallback((service: PublicService) => {
+        const horizon = addDaysIso(payload?.settings.bookingAdvanceDays ?? 0);
+        const period = (service.unavailablePeriods || []).find(p => p.endDate >= todayIso() && p.startDate <= horizon);
+        if (!period) return null;
+        return (
+            <span className="flex items-start gap-1.5 mt-2 text-xs font-semibold text-amber-800" data-testid={`service-notice-${service.id}`}>
+                <CalendarOff className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                {period.startDate === period.endDate
+                    ? t('publicBooking.servicePausedDay', { date: formatDay(period.startDate) })
+                    : t('publicBooking.servicePaused', { from: formatDay(period.startDate), to: formatDay(period.endDate) })}
+            </span>
+        );
+    }, [payload, t, formatDay]);
+
     const selectedServices = useMemo<PublicService[]>(
         () => (payload?.services || []).filter(s => selectedServiceIds.includes(s.id)),
         [payload, selectedServiceIds]
@@ -130,15 +156,18 @@ export default function PublicBookingPage() {
         try {
             const q = new URLSearchParams({ date: day, duration: String(totals.totalDuration) });
             if (selectedWorkerId) q.set('workerId', String(selectedWorkerId));
+            if (selectedServiceIds.length > 0) q.set('serviceIds', selectedServiceIds.join(','));
             const res = await fetch(`/api/public/salons/${encodeURIComponent(slug)}/availability?${q.toString()}`);
             const data = await res.json().catch(() => ({ slots: [] }));
-            setSlots(res.ok ? (data.slots as AvailabilitySlot[]) : []);
+            setSlots(res.ok ? ((data.slots as AvailabilitySlot[]) || []) : []);
+            setClosure(res.ok && data.closure ? (data.closure as PublicServiceClosure) : null);
         } catch {
             setSlots([]);
+            setClosure(null);
         } finally {
             setSlotsLoading(false);
         }
-    }, [payload, totals.totalDuration, selectedWorkerId, slug]);
+    }, [payload, totals.totalDuration, selectedWorkerId, selectedServiceIds, slug]);
 
     useEffect(() => {
         if (step === 'schedule') loadSlots(date);
@@ -329,6 +358,7 @@ export default function PublicBookingPage() {
                         selectedIds={selectedServiceIds}
                         onToggle={toggleService}
                         formatMoney={formatMoney}
+                        renderNotice={renderServiceNotice}
                     />
                 )}
 
@@ -422,6 +452,27 @@ export default function PublicBookingPage() {
                             </label>
                             {slotsLoading ? (
                                 <p className="text-sm text-gray-500">{t('common.loading')}</p>
+                            ) : closure ? (
+                                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900 space-y-2" role="status" data-testid="service-closure">
+                                    <p className="flex items-start gap-2">
+                                        <CalendarOff className="w-4 h-4 mt-0.5 shrink-0" />
+                                        <span>
+                                            {closure.startDate === closure.endDate
+                                                ? t('publicBooking.serviceClosedDay', { service: closure.serviceName, date: formatDay(closure.startDate) })
+                                                : t('publicBooking.serviceClosed', { service: closure.serviceName, from: formatDay(closure.startDate), to: formatDay(closure.endDate) })}
+                                        </span>
+                                    </p>
+                                    {closure.nextDate <= addDaysIso(settings.bookingAdvanceDays) && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setDate(closure.nextDate)}
+                                            className="px-4 py-2 rounded-xl bg-white border border-amber-300 text-amber-900 font-bold text-sm"
+                                            data-testid="service-closure-next"
+                                        >
+                                            {t('publicBooking.serviceClosedNext', { date: formatDay(closure.nextDate) })}
+                                        </button>
+                                    )}
+                                </div>
                             ) : slots.length === 0 ? (
                                 <p className="text-sm text-gray-500">{t('publicBooking.closedDay')}</p>
                             ) : (
@@ -450,7 +501,7 @@ export default function PublicBookingPage() {
                         </div>
 
                         {/* Waitlist when the day has no free slot */}
-                        {!slotsLoading && date >= todayIso() && slots.every(s => !s.available) && (
+                        {!slotsLoading && !closure && date >= todayIso() && slots.every(s => !s.available) && (
                             <div className="bg-white rounded-2xl border border-dashed border-[var(--color-primary)] p-4 space-y-3" data-testid="waitlist-panel">
                                 {waitlistDoneDate === date ? (
                                     <p className="text-sm text-green-800 flex items-start gap-2" data-testid="waitlist-done"><CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" /> {t('publicBooking.waitlist.done', { date })}</p>

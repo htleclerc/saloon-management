@@ -8,6 +8,7 @@ import { BaseService } from './BaseService';
 import type { Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingTotals, SalonWorker, Service, ServiceAddon, PaginatedResponse } from '@/types';
 import { BookingCreateSchema } from '@/lib/validators';
 import { calculateBookingTotals, buildAddonSnapshots, calculateDeposit } from '@/lib/domain/rules/pricingRules';
+import { describeUnavailability, findUnavailableServices } from '@/lib/domain/rules/serviceAvailabilityRules';
 
 /** Called once per stylist newly added to a booking, with the user code to notify */
 export type WorkerAddedNotifier = (payload: { booking: Booking; worker: SalonWorker; userCode: string }) => Promise<void>;
@@ -73,6 +74,9 @@ export class BookingService extends BaseService {
         if (isDuplicate) {
             throw new Error('A booking for this client at this time already exists.');
         }
+
+        // A service can be closed over a period (season, training...)
+        await this.assertServicesBookable(data.serviceIds, data.date);
 
         // Check for conflicts (worker overlap)
         const hasConflict = await this.checkConflicts(
@@ -144,6 +148,13 @@ export class BookingService extends BaseService {
     async update(id: number, data: Partial<Booking>): Promise<Booking> {
         const { addonIds, addons: _ignoredSnapshots, workerIds, primaryWorkerId, serviceIds, ...rest } = data;
         void _ignoredSnapshots;
+
+        // Moving the appointment or changing its services: the services must be open on the target date
+        if (rest.date !== undefined || serviceIds !== undefined) {
+            const date = rest.date ?? (await this.provider.getBooking(id))?.date;
+            const ids = serviceIds ?? (await this.provider.getBookingServices(id)).map(s => s.id);
+            if (date) await this.assertServicesBookable(ids, date);
+        }
 
         const booking = await this.provider.updateBooking(id, {
             ...rest,
@@ -321,6 +332,19 @@ export class BookingService extends BaseService {
         const booking = await this.provider.updateBooking(id, updates);
         await this.logInteraction('booking', id, `deposit_${status}`, reference ? `Reference ${reference}` : undefined);
         return booking;
+    }
+
+    /**
+     * Reject a date on which one of the services is closed to booking
+     */
+    private async assertServicesBookable(serviceIds: number[], date: string): Promise<void> {
+        const services: Service[] = [];
+        for (const serviceId of Array.from(new Set(serviceIds))) {
+            const service = await this.provider.getService(serviceId);
+            if (service) services.push(service);
+        }
+        const [blocked] = findUnavailableServices(services, date);
+        if (blocked) throw new Error(describeUnavailability(blocked));
     }
 
     /**

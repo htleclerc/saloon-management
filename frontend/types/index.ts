@@ -248,11 +248,20 @@ export interface Service {
     icon?: string;
     /** Cover photo shown in the booking catalog */
     imageUrl?: string;
+    /** Periods during which the service cannot be booked */
+    unavailablePeriods?: ServiceUnavailability[];
     isActive: boolean;
     createdAt: Date;
     updatedAt: Date;
     createdBy: string;
     updatedBy: string;
+}
+
+/** Period during which a service is closed to booking (season, training, supplies...) */
+export interface ServiceUnavailability {
+    startDate: string;  // YYYY-MM-DD, inclusive
+    endDate: string;    // YYYY-MM-DD, inclusive
+    reason?: string;    // Shown to the team, not to clients
 }
 
 /**

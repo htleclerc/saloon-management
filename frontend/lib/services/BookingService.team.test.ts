@@ -37,6 +37,7 @@ describe('BookingService team (shared bookings)', () => {
             addServiceToBooking: vi.fn(),
             removeServiceFromBooking: vi.fn(),
             getBookingServices: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
+            getService: vi.fn().mockResolvedValue(null),
             createBooking: vi.fn().mockImplementation(async (data) => ({ id: 42, ...data })),
             updateBooking: vi.fn().mockImplementation(async (id, data) => ({ id, ...data })),
             createInteractionHistory: vi.fn(),

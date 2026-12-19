@@ -157,6 +157,60 @@ test.describe('Public booking page', () => {
         await expect(page.getByRole('button', { name: /Box braids - Small/ })).toBeVisible();
     });
 
+    test('a service paused over a period is announced and cannot be booked on those dates', async ({ page }) => {
+        const isoIn = (days: number): string => {
+            const d = new Date();
+            d.setDate(d.getDate() + days);
+            return `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')}`;
+        };
+        const closure = { startDate: isoIn(0), endDate: isoIn(3) };
+        const reopening = isoIn(4);
+        const catalog = {
+            ...salonPayload,
+            services: salonPayload.services.map(s => (s.id === 11 ? { ...s, unavailablePeriods: [closure] } : { ...s, unavailablePeriods: [] })),
+        };
+        const asked: string[] = [];
+
+        await page.route('**/api/public/salons/adorable-braids', route => route.fulfill({ json: catalog }));
+        await page.route('**/api/public/salons/adorable-braids/availability**', route => {
+            const url = new URL(route.request().url());
+            const date = url.searchParams.get('date') || '';
+            asked.push(url.searchParams.get('serviceIds') || '');
+            const closed = (url.searchParams.get('serviceIds') || '').split(',').includes('11') && date >= closure.startDate && date <= closure.endDate;
+            if (closed) {
+                route.fulfill({ json: { date, slots: [], closure: { serviceId: 11, serviceName: 'Knotless - Large', ...closure, nextDate: reopening } } });
+                return;
+            }
+            route.fulfill({ json: { date, slots: ['09:00', '09:30'].map(time => ({ time, available: true, freeWorkerIds: [4] })) } });
+        });
+
+        await page.goto('/book/adorable-braids');
+
+        // The pause is announced on the service card, only for the paused service
+        await expect(page.getByTestId('service-notice-11')).toContainText('Not available from');
+        await expect(page.getByTestId('service-notice-10')).toHaveCount(0);
+
+        await page.getByRole('button', { name: /Knotless - Large/ }).click();
+        await page.getByTestId('next-button').click();
+        await expect(page.getByTestId('step-extras')).toBeVisible();
+        await page.getByTestId('next-button').click();
+        await expect(page.getByTestId('step-stylist')).toBeVisible();
+        await page.getByTestId('next-button').click();
+
+        // Today falls in the pause: no slot, no waitlist, a way out to the first open date
+        await expect(page.getByTestId('step-schedule')).toBeVisible();
+        await expect(page.getByTestId('service-closure')).toContainText('Knotless - Large is not available from');
+        await expect(page.getByTestId('waitlist-panel')).toHaveCount(0);
+        await expect(page.getByTestId('next-button')).toBeDisabled();
+        expect(asked.at(-1)).toBe('11');
+
+        await page.getByTestId('service-closure-next').click();
+        await expect(page.getByTestId('date-input')).toHaveValue(reopening);
+        await expect(page.getByTestId('service-closure')).toHaveCount(0);
+        await page.getByRole('button', { name: '09:30', exact: true }).click();
+        await expect(page.getByTestId('next-button')).toBeEnabled();
+    });
+
     test('shows a friendly message for an unknown salon', async ({ page }) => {
         await page.route('**/api/public/salons/unknown-salon', route => route.fulfill({ status: 404, json: { error: 'Salon not found' } }));
         await page.goto('/book/unknown-salon');

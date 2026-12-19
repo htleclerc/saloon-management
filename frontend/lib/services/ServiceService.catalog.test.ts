@@ -44,4 +44,36 @@ describe('ServiceService catalog fields', () => {
             expect(mockProvider.updateService).not.toHaveBeenCalled();
         });
     });
+
+    describe('unavailable periods (RG-B14)', () => {
+        it('stores the periods on creation and on update', async () => {
+            const periods = [{ startDate: '2026-11-01', endDate: '2026-11-14', reason: 'Training' }];
+            await service.create({ ...knotless, unavailablePeriods: periods });
+            expect(mockProvider.createService).toHaveBeenCalledWith(expect.objectContaining({ unavailablePeriods: periods }));
+
+            await service.update(5, { unavailablePeriods: [{ startDate: '2026-12-24', endDate: '2026-12-24' }] });
+            expect(mockProvider.updateService).toHaveBeenLastCalledWith(5, expect.objectContaining({
+                unavailablePeriods: [{ startDate: '2026-12-24', endDate: '2026-12-24' }],
+            }));
+        });
+
+        it('clears the periods with an empty list', async () => {
+            await service.update(5, { unavailablePeriods: [] });
+            expect(mockProvider.updateService).toHaveBeenLastCalledWith(5, expect.objectContaining({ unavailablePeriods: [] }));
+        });
+
+        it('rejects a period that ends before it starts', async () => {
+            await expect(
+                service.update(5, { unavailablePeriods: [{ startDate: '2026-11-14', endDate: '2026-11-01' }] })
+            ).rejects.toThrow('The end date must be on or after the start date');
+            expect(mockProvider.updateService).not.toHaveBeenCalled();
+        });
+
+        it('rejects a date that is not a calendar day', async () => {
+            await expect(
+                service.update(5, { unavailablePeriods: [{ startDate: 'next week', endDate: '2026-11-01' }] })
+            ).rejects.toThrow();
+            expect(mockProvider.updateService).not.toHaveBeenCalled();
+        });
+    });
 });

@@ -1230,6 +1230,17 @@
       "invalidType": "Seules les photos PNG, JPEG et WebP sont acceptées",
       "tooLarge": "La photo doit faire moins de 8 Mo",
       "uploadError": "La photo n'a pas pu être envoyée. Réessayez ou collez le lien d'une image."
+    },
+    "unavailability": {
+      "title": "Périodes d'indisponibilité",
+      "subtitle": "Mettez cette prestation en pause sur une période (saison, formation, mèches en rupture). Les clientes ne peuvent pas la réserver à ces dates ; les autres prestations restent ouvertes.",
+      "empty": "Aucune fermeture prévue : la prestation est réservable toute l'année.",
+      "from": "Du",
+      "to": "Au (inclus)",
+      "reason": "Motif (équipe uniquement)",
+      "reasonPlaceholder": "ex. Semaine de formation",
+      "add": "Ajouter une période",
+      "remove": "Supprimer cette période"
     }
   },
   "expenses": {
@@ -2652,7 +2663,12 @@
     "servicesCount": "{{count}} prestation(s)",
     "fromPrice": "à partir de {{price}}",
     "readMore": "Lire la suite",
-    "readLess": "Réduire"
+    "readLess": "Réduire",
+    "serviceClosed": "{{service}} n'est pas disponible du {{from}} au {{to}}.",
+    "serviceClosedDay": "{{service}} n'est pas disponible le {{date}}.",
+    "serviceClosedNext": "Voir les disponibilités à partir du {{date}}",
+    "servicePaused": "Non disponible du {{from}} au {{to}}",
+    "servicePausedDay": "Non disponible le {{date}}"
   },
   "waitlist": {
     "title": "Liste d'attente",

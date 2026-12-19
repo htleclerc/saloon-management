@@ -12,7 +12,9 @@ import {
     Layout,
     Layers,
     ImageIcon,
-    Upload
+    Upload,
+    CalendarOff,
+    Plus
 } from "lucide-react";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useTranslation } from "@/i18n";
@@ -21,10 +23,11 @@ import { useToast } from "@/context/ToastProvider";
 import { storageService } from "@/lib/services/StorageService";
 import { downscaleImage } from "@/lib/utils/imageResize";
 import ServiceAddonPicker from "@/components/services/ServiceAddonPicker";
-import type { ServiceAddon, ServiceCategory } from "@/types";
+import type { ServiceAddon, ServiceCategory, ServiceUnavailability } from "@/types";
 
 const MAX_PHOTO_SIZE = 8 * 1024 * 1024; // 8 MB before downscaling
 const ACCEPTED_PHOTO_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const MAX_UNAVAILABLE_PERIODS = 24; // Same limit as the validator
 
 /** Typed payload emitted by the form (prices and durations are numbers, duration in minutes) */
 export interface ServiceFormData {
@@ -37,6 +40,8 @@ export interface ServiceFormData {
     /** Cover photo URL; empty string when the photo was removed */
     image: string;
     addonIds: number[];
+    /** Periods during which the service cannot be booked (inclusive dates) */
+    unavailablePeriods: ServiceUnavailability[];
 }
 
 interface ServiceFormProps {
@@ -60,6 +65,14 @@ interface FormState {
     isActive: boolean;
     image: string;
     addonIds: number[];
+    unavailablePeriods: PeriodRow[];
+}
+
+/** One editable closure row (the reason is always a string while editing) */
+interface PeriodRow {
+    startDate: string;
+    endDate: string;
+    reason: string;
 }
 
 export default function ServiceForm({ initialData, mode, onSubmit, onCancel, categories = [], addons, saving }: ServiceFormProps) {
@@ -78,6 +91,11 @@ export default function ServiceForm({ initialData, mode, onSubmit, onCancel, cat
         isActive: initialData?.isActive ?? true,
         image: initialData?.image ?? "",
         addonIds: initialData?.addonIds ?? [],
+        unavailablePeriods: (initialData?.unavailablePeriods ?? []).map(p => ({
+            startDate: p.startDate,
+            endDate: p.endDate,
+            reason: p.reason ?? "",
+        })),
     });
 
     const isAdvanced = mode === "advanced";
@@ -108,6 +126,33 @@ export default function ServiceForm({ initialData, mode, onSubmit, onCancel, cat
         }
     };
 
+    const updatePeriod = (index: number, patch: Partial<PeriodRow>) => {
+        setFormData(prev => ({
+            ...prev,
+            unavailablePeriods: prev.unavailablePeriods.map((row, i) => {
+                if (i !== index) return row;
+                const next = { ...row, ...patch };
+                // Keep the range coherent: a one-day closure is the common case
+                if (patch.startDate && (!next.endDate || next.endDate < patch.startDate)) next.endDate = patch.startDate;
+                return next;
+            }),
+        }));
+    };
+
+    const addPeriod = () => {
+        setFormData(prev => ({
+            ...prev,
+            unavailablePeriods: [...prev.unavailablePeriods, { startDate: "", endDate: "", reason: "" }],
+        }));
+    };
+
+    const removePeriod = (index: number) => {
+        setFormData(prev => ({
+            ...prev,
+            unavailablePeriods: prev.unavailablePeriods.filter((_, i) => i !== index),
+        }));
+    };
+
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         onSubmit({
@@ -119,6 +164,13 @@ export default function ServiceForm({ initialData, mode, onSubmit, onCancel, cat
             isActive: formData.isActive,
             image: formData.image.trim(),
             addonIds: formData.addonIds,
+            unavailablePeriods: formData.unavailablePeriods
+                .filter(row => row.startDate && row.endDate)
+                .map(row => ({
+                    startDate: row.startDate,
+                    endDate: row.endDate,
+                    ...(row.reason.trim() ? { reason: row.reason.trim() } : {}),
+                })),
         });
     };
 
@@ -295,6 +347,89 @@ export default function ServiceForm({ initialData, mode, onSubmit, onCancel, cat
                                             </div>
                                         </div>
                                     </div>
+                                </div>
+
+                                {/* Periods during which the service is not offered */}
+                                <div className="md:col-span-2 space-y-4 pt-4" data-testid="service-unavailability">
+                                    <div>
+                                        <h4 className="text-sm font-black text-gray-900 border-l-4 border-color-primary pl-3 flex items-center gap-2">
+                                            <CalendarOff className="w-4 h-4" /> {t("services.unavailability.title")}
+                                        </h4>
+                                        <p className="text-xs text-gray-500 mt-1 pl-4">{t("services.unavailability.subtitle")}</p>
+                                    </div>
+
+                                    {formData.unavailablePeriods.length === 0 && (
+                                        <p className="text-sm text-gray-400 pl-4">{t("services.unavailability.empty")}</p>
+                                    )}
+
+                                    <ul className="space-y-3">
+                                        {formData.unavailablePeriods.map((row, index) => (
+                                            <li
+                                                key={index}
+                                                className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_1.5fr_auto] gap-3 items-end bg-gray-50 rounded-2xl p-4"
+                                                data-testid={`unavailability-row-${index}`}
+                                            >
+                                                <div className="space-y-1">
+                                                    <label className="text-xs font-bold text-gray-400 uppercase tracking-widest ml-1" htmlFor={`unavailable-start-${index}`}>
+                                                        {t("services.unavailability.from")}
+                                                    </label>
+                                                    <input
+                                                        id={`unavailable-start-${index}`}
+                                                        type="date"
+                                                        required
+                                                        className="w-full px-4 py-3 bg-white border-none rounded-xl focus:ring-2 focus:ring-primary font-medium text-gray-700"
+                                                        value={row.startDate}
+                                                        onChange={(e) => updatePeriod(index, { startDate: e.target.value })}
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <label className="text-xs font-bold text-gray-400 uppercase tracking-widest ml-1" htmlFor={`unavailable-end-${index}`}>
+                                                        {t("services.unavailability.to")}
+                                                    </label>
+                                                    <input
+                                                        id={`unavailable-end-${index}`}
+                                                        type="date"
+                                                        required
+                                                        min={row.startDate || undefined}
+                                                        className="w-full px-4 py-3 bg-white border-none rounded-xl focus:ring-2 focus:ring-primary font-medium text-gray-700"
+                                                        value={row.endDate}
+                                                        onChange={(e) => updatePeriod(index, { endDate: e.target.value })}
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <label className="text-xs font-bold text-gray-400 uppercase tracking-widest ml-1" htmlFor={`unavailable-reason-${index}`}>
+                                                        {t("services.unavailability.reason")}
+                                                    </label>
+                                                    <input
+                                                        id={`unavailable-reason-${index}`}
+                                                        type="text"
+                                                        maxLength={200}
+                                                        placeholder={t("services.unavailability.reasonPlaceholder")}
+                                                        className="w-full px-4 py-3 bg-white border-none rounded-xl focus:ring-2 focus:ring-primary font-medium text-gray-700"
+                                                        value={row.reason}
+                                                        onChange={(e) => updatePeriod(index, { reason: e.target.value })}
+                                                    />
+                                                </div>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() => removePeriod(index)}
+                                                    aria-label={t("services.unavailability.remove")}
+                                                    title={t("services.unavailability.remove")}
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </Button>
+                                            </li>
+                                        ))}
+                                    </ul>
+
+                                    {formData.unavailablePeriods.length < MAX_UNAVAILABLE_PERIODS && (
+                                        <Button type="button" variant="outline" size="sm" onClick={addPeriod} data-testid="add-unavailability">
+                                            <Plus className="w-4 h-4" />
+                                            {t("services.unavailability.add")}
+                                        </Button>
+                                    )}
                                 </div>
                             </>
                         )}

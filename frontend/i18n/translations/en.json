@@ -1230,6 +1230,17 @@
       "invalidType": "Only PNG, JPEG and WebP photos are supported",
       "tooLarge": "The photo must be smaller than 8 MB",
       "uploadError": "The photo could not be uploaded. Try again or paste an image link."
+    },
+    "unavailability": {
+      "title": "Unavailable periods",
+      "subtitle": "Pause this service over a period (season, training, out-of-stock hair). Clients cannot book it on these dates; the other services stay open.",
+      "empty": "No closure planned: the service can be booked all year.",
+      "from": "From",
+      "to": "To (included)",
+      "reason": "Reason (team only)",
+      "reasonPlaceholder": "e.g. Training week",
+      "add": "Add a period",
+      "remove": "Remove this period"
     }
   },
   "expenses": {
@@ -2652,7 +2663,12 @@
     "servicesCount": "{{count}} service(s)",
     "fromPrice": "from {{price}}",
     "readMore": "Read more",
-    "readLess": "Show less"
+    "readLess": "Show less",
+    "serviceClosed": "{{service}} is not available from {{from}} to {{to}}.",
+    "serviceClosedDay": "{{service}} is not available on {{date}}.",
+    "serviceClosedNext": "See availability from {{date}}",
+    "servicePaused": "Not available from {{from}} to {{to}}",
+    "servicePausedDay": "Not available on {{date}}"
   },
   "waitlist": {
     "title": "Waitlist",
