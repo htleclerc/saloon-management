@@ -11,7 +11,7 @@ import { useDataMode } from "@/context/DataModeProvider";
 import { exportToCSV, exportToPDF, sortData, SortConfig, SortDirection, getNextSortDirection, ExportColumn } from "@/lib/export";
 import { useKpiCardStyle } from "@/hooks/useKpiCardStyle";
 import { useAuth, RequirePermission } from "@/context/AuthProvider";
-import { bookingService } from "@/lib/services";
+import { bookingService, notificationService } from "@/lib/services";
 import { Services } from "@/lib/services";
 import { BookingStatus, Booking } from "@/types";
 import { BOOKING_STATUS, BOOKING_STATUS_FILTER_OPTIONS, getBookingStatusColor, getBookingStatusLabel } from "@/lib/constants/bookingStatus";
@@ -397,7 +397,14 @@ export default function AppointmentsPage() {
     /** Manager adds or removes a stylist on a booking (shared long services) */
     const handleUpdateWorkers = async (id: number, workerIds: number[]) => {
         if (handleReadOnlyClick()) return;
-        const updated = await bookingService.setWorkers(id, workerIds);
+        const updated = await bookingService.setWorkers(id, workerIds, undefined, async ({ booking, userCode }) => {
+            await notificationService.create({
+                userCode,
+                type: 'info',
+                title: t("team.schedule.notifyAddedTitle"),
+                message: t("team.schedule.notifyAddedMessage", { client: booking.clientName || '', date: booking.date, time: booking.time.slice(0, 5) }),
+            });
+        });
         setDetailModal(prev => prev.appointment && prev.appointment.id === id
             ? { ...prev, appointment: { ...prev.appointment, workerIds: updated.workerIds, primaryWorkerId: updated.primaryWorkerId } }
             : prev);

@@ -130,7 +130,7 @@ frontend/
 `booking_workers`, `incomes`, `income_worker_shares`, `income_services`, `income_products`,
 `expense_categories`, `expenses`, `reviews`, `interaction_history`, `salon_comments`.
 Migrations complémentaires dans `frontend/supabase/migrations/` (notifications, paie, historique de paiements, préférences de notification, auth_id).
-Réservation V2 (2026-10 → 2026-12, voir `docs/booking/`) : `service_addons`, `service_addon_links`, `booking_addons` (extras avec prix et durée), colonnes d'acompte et de mentions sur `bookings` / `salon_settings`, `booking_workers.is_primary` (prestation partagée), `bookings.manage_token` (lien de gestion cliente), `salon_settings.cancellation_hours`, `booking_waitlist` (liste d'attente). Page publique par salon `/book/<slug>` servie par `app/api/public/` avec la clé service, e-mails Brevo et limitation de débit (`frontend/lib/public-booking/`).
+Réservation V2 (2026-10 → 2026-12, voir `docs/booking/`) : `service_addons`, `service_addon_links`, `booking_addons` (extras avec prix et durée), colonnes d'acompte et de mentions sur `bookings` / `salon_settings`, `booking_workers.is_primary` (prestation partagée), `bookings.manage_token` (lien de gestion cliente), `salon_settings.cancellation_hours`, `booking_waitlist` (liste d'attente). Page publique par salon `/book/<slug>` servie par `app/api/public/` avec la clé service, e-mails Brevo et limitation de débit (`frontend/lib/public-booking/`). Planning styliste alimenté par les réservations (`lib/domain/rules/scheduleRules.ts`, `ScheduleService`) : `app/team/schedules` (manager) et `app/team/my-schedule` (styliste), notification in-app à l'ajout d'une styliste sur un rendez-vous.
 
 ---
 

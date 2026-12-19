@@ -54,6 +54,34 @@ describe('BookingService team (shared bookings)', () => {
             expect(mockProvider.createInteractionHistory).toHaveBeenCalled();
         });
 
+        it('notifies newly added stylists that have a user account, never the ones already on the booking', async () => {
+            mockProvider.getWorker = vi.fn().mockImplementation(async (id: number) => (id === 3 ? { ...falone, userId: 30 } : { ...nadine, userId: 10 }));
+            mockProvider.getUser = vi.fn().mockImplementation(async (id: number) => (id === 30 ? { id: 30, userCode: 'WRK-FALONE' } : null));
+            const notify = vi.fn().mockResolvedValue(undefined);
+
+            await service.setWorkers(42, [1, 3], undefined, notify);
+
+            expect(notify).toHaveBeenCalledTimes(1);
+            expect(notify).toHaveBeenCalledWith(expect.objectContaining({ userCode: 'WRK-FALONE', worker: expect.objectContaining({ id: 3 }), booking: expect.objectContaining({ id: 42 }) }));
+        });
+
+        it('skips the notification for a stylist without user account and survives a failing notifier', async () => {
+            mockProvider.getWorker = vi.fn().mockResolvedValue({ ...falone });
+            mockProvider.getUser = vi.fn();
+            const notify = vi.fn().mockRejectedValue(new Error('boom'));
+
+            const updated = await service.setWorkers(42, [1, 3], undefined, notify);
+
+            expect(updated.workerIds).toEqual([1, 3]);
+            expect(mockProvider.getUser).not.toHaveBeenCalled();
+            expect(notify).not.toHaveBeenCalled();
+
+            mockProvider.getWorker = vi.fn().mockResolvedValue({ ...falone, userId: 30 });
+            mockProvider.getUser = vi.fn().mockResolvedValue({ id: 30, userCode: 'WRK-FALONE' });
+            await expect(service.setWorkers(42, [1, 3], undefined, notify)).resolves.toBeTruthy();
+            expect(notify).toHaveBeenCalledTimes(1);
+        });
+
         it('refuses a stylist already booked on an overlapping slot', async () => {
             await expect(service.setWorkers(42, [1, 2])).rejects.toThrow('Already booked at this time: Kevine');
             expect(mockProvider.setBookingWorkers).not.toHaveBeenCalled();

@@ -9,7 +9,7 @@
 | Niveau | Commande | Ce qui est couvert | Prérequis |
 |--------|----------|--------------------|-----------|
 | Unitaires (Vitest) | `npm run test` | Règles de prix et d'acompte, calcul des créneaux, services métier (add-ons, acompte, équipe), validation Zod | Aucun |
-| E2E page publique (Playwright, API mockées) | `npx playwright test e2e/public-booking.spec.ts e2e/public-booking-manage.spec.ts` | Parcours complet d'une cliente sur `/book/[slug]` (prestation → extra → styliste → créneau → coordonnées → mentions → confirmation), liste d'attente quand aucun créneau, lien de gestion (déplacer, annuler, délai dépassé, lien inconnu) | Node + Chromium Playwright, variables Supabase factices (voir § 3) |
+| E2E page publique (Playwright, API mockées) | `npx playwright test e2e/public-booking.spec.ts e2e/public-booking-manage.spec.ts e2e/team-schedule.spec.ts` | Parcours complet d'une cliente sur `/book/[slug]` (prestation → extra → styliste → créneau → coordonnées → mentions → confirmation), liste d'attente quand aucun créneau, lien de gestion (déplacer, annuler, délai dépassé, lien inconnu) | Node + Chromium Playwright, variables Supabase factices (voir § 3) |
 | Manuel sur données réelles | navigateur | Création en base, acompte Stripe, webhook, affichage côté salon | Projet Supabase + migrations, clés Stripe test |
 
 Les tests unitaires du booking :
@@ -80,7 +80,7 @@ Le test mocke les trois routes API : pas besoin de Supabase ni de Stripe, mais l
 cd frontend
 npm install
 NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY=dummy \
-  npx playwright test e2e/public-booking.spec.ts e2e/public-booking-manage.spec.ts
+  npx playwright test e2e/public-booking.spec.ts e2e/public-booking-manage.spec.ts e2e/team-schedule.spec.ts
 ```
 
 Playwright démarre `npm run dev` tout seul (voir `playwright.config.ts`). Pour voir le navigateur : ajouter `--headed`, ou `--ui`.
@@ -110,6 +110,13 @@ Ce que le test vérifie : sélection d'une prestation, ajout d'un extra, choix d
 - Cliente connectée : `/appointments/book`. Salon listé avec ville et adresse (auto-sélection s'il n'y en a qu'un), prestations + extras, styliste ou « n'importe qui », date, récapitulatif avec mentions et acompte. En mode `demo-local` l'acompte est simulé ; sinon redirection Stripe.
 - Salon (manager ou owner) : même page, l'étape cliente en premier, pas d'acompte.
 - Rendez-vous > détail : ajouter une seconde styliste (prestation longue). Une styliste déjà prise sur le créneau est refusée avec un message.
+
+### 5b. Planning styliste
+
+- Manager / owner : **Équipe → Plannings**. La grille semaine affiche, par styliste et par jour, le nombre de rendez-vous, les heures réservées / libres et une jauge de charge ; « Off » quand la styliste ne travaille pas (son `weeklySchedule`, sinon les horaires d'ouverture du salon). Cliquer un jour met à jour la timeline du dessous, où chaque rendez-vous est un bloc coloré par statut, cliquable vers le détail du rendez-vous. Flèches pour changer de semaine.
+- Styliste (rôle `worker`) : entrée **Mon planning** dans le menu. Semaine en 7 cartes avec horaires, rendez-vous (avec « Renfort » quand elle n'est pas la styliste réservée et le nom des collègues sur une prestation partagée) et totaux. Si le compte n'est pas relié à une fiche styliste (lien `users` ↔ `workers.user_id`, sinon même e-mail), un message l'explique.
+- Notification : depuis le détail d'un rendez-vous, ajouter une seconde styliste reliée à un compte crée une notification in-app « Nouveau rendez-vous attribué » pour elle (cloche en haut à droite).
+- E2E : `e2e/team-schedule.spec.ts` (mode `demo-local`, données de démo du jour).
 
 ---
 

@@ -9,6 +9,9 @@ import type { Booking, BookingWithRelations, BookingCreateData, BookingFilters, 
 import { BookingCreateSchema } from '@/lib/validators';
 import { calculateBookingTotals, buildAddonSnapshots, calculateDeposit } from '@/lib/domain/rules/pricingRules';
 
+/** Called once per stylist newly added to a booking, with the user code to notify */
+export type WorkerAddedNotifier = (payload: { booking: Booking; worker: SalonWorker; userCode: string }) => Promise<void>;
+
 export class BookingService extends BaseService {
     /**
      * Get all bookings for a salon (Paginated)
@@ -195,7 +198,7 @@ export class BookingService extends BaseService {
      * Replace the team of a booking (shared services). The stylist booked first stays primary
      * unless another primary is given. Newly added stylists must be free on that slot.
      */
-    async setWorkers(bookingId: number, workerIds: number[], primaryWorkerId?: number): Promise<Booking> {
+    async setWorkers(bookingId: number, workerIds: number[], primaryWorkerId?: number, notify?: WorkerAddedNotifier): Promise<Booking> {
         const booking = await this.provider.getBooking(bookingId);
         if (!booking) throw new Error(`Booking ${bookingId} not found`);
 
@@ -226,7 +229,30 @@ export class BookingService extends BaseService {
         }
 
         const updated = await this.provider.getBooking(bookingId);
-        return updated ? { ...updated, workerIds: unique, primaryWorkerId: primary } : { ...booking, workerIds: unique, primaryWorkerId: primary };
+        const result = updated ? { ...updated, workerIds: unique, primaryWorkerId: primary } : { ...booking, workerIds: unique, primaryWorkerId: primary };
+
+        if (notify && addedIds.length > 0) {
+            await this.notifyAddedWorkers(result, addedIds, notify);
+        }
+        return result;
+    }
+
+    /**
+     * Tell newly added stylists they are on a booking. Only stylists linked to a
+     * user account can be notified; failures never break the assignment.
+     */
+    private async notifyAddedWorkers(booking: Booking, addedIds: number[], notify: WorkerAddedNotifier): Promise<void> {
+        for (const workerId of addedIds) {
+            try {
+                const worker = await this.provider.getWorker(workerId);
+                if (!worker?.userId) continue;
+                const user = await this.provider.getUser(worker.userId);
+                if (!user?.userCode) continue;
+                await notify({ booking, worker, userCode: user.userCode });
+            } catch (error) {
+                console.warn(`Could not notify worker ${workerId} about booking ${booking.id}`, error);
+            }
+        }
     }
 
     /**

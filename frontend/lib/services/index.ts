@@ -26,6 +26,7 @@ import { invoiceService } from './InvoiceService';
 import { PayrollService, payrollService, type PayrollSummary } from './PayrollService';
 import { ReferralService, referralService } from './ReferralService';
 import { WaitlistService, waitlistService } from './WaitlistService';
+import { ScheduleService, scheduleService } from './ScheduleService';
 
 // Export everything
 export {
@@ -47,7 +48,8 @@ export {
     PayrollService, payrollService,
     PayrollSummary,
     ReferralService, referralService,
-    WaitlistService, waitlistService
+    WaitlistService, waitlistService,
+    ScheduleService, scheduleService
 };
 
 // Export all service instances as a namespace for easy access
@@ -56,6 +58,7 @@ export const Services = {
     client: clientService,
     booking: bookingService,
     waitlist: waitlistService,
+    schedule: scheduleService,
     income: incomeService,
     expense: expenseService,
     salon: salonService,
