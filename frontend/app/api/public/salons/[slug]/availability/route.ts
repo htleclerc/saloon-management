@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase/admin';
 import { getPublicSalon, getPublicAvailability } from '@/lib/public-booking/server';
+import { enforcePublicRateLimit } from '@/lib/public-booking/http';
 import { PublicAvailabilityQuerySchema } from '@/lib/validators/publicBooking.schemas';
 
 /**
@@ -10,6 +11,8 @@ import { PublicAvailabilityQuerySchema } from '@/lib/validators/publicBooking.sc
  * services and extras and an optional stylist. No authentication.
  */
 export async function GET(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
+    const limited = enforcePublicRateLimit(request, 'read');
+    if (limited) return limited;
     try {
         const { slug } = await context.params;
         const parsed = PublicAvailabilityQuerySchema.safeParse({

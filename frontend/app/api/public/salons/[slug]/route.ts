@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase/admin';
 import { getPublicSalon } from '@/lib/public-booking/server';
+import { enforcePublicRateLimit } from '@/lib/public-booking/http';
 
 /**
  * GET /api/public/salons/[slug]
@@ -8,7 +9,9 @@ import { getPublicSalon } from '@/lib/public-booking/server';
  * Public catalog of a salon for its booking page: salon card, booking rules,
  * active services with their extras, and active stylists. No authentication.
  */
-export async function GET(_request: NextRequest, context: { params: Promise<{ slug: string }> }) {
+export async function GET(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
+    const limited = enforcePublicRateLimit(request, 'read');
+    if (limited) return limited;
     try {
         const { slug } = await context.params;
         if (!slug || !/^[a-z0-9-]{1,100}$/i.test(slug)) {

@@ -52,7 +52,11 @@ export default function PublicBookingPage() {
     const [acceptedTerms, setAcceptedTerms] = useState<boolean[]>([]);
     const [submitting, setSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
-    const [result, setResult] = useState<(PublicBookingResult & { paymentMode?: string }) | null>(null);
+    const [result, setResult] = useState<(PublicBookingResult & { paymentMode?: string; manageUrl?: string }) | null>(null);
+    const [waitlistOpen, setWaitlistOpen] = useState(false);
+    const [waitlistSubmitting, setWaitlistSubmitting] = useState(false);
+    const [waitlistError, setWaitlistError] = useState<string | null>(null);
+    const [waitlistDoneDate, setWaitlistDoneDate] = useState<string | null>(null);
     const [returnNotice, setReturnNotice] = useState<'success' | 'cancel' | null>(null);
 
     // Load the public catalog
@@ -178,6 +182,7 @@ export default function PublicBookingPage() {
                     time,
                     client: { firstName: client.firstName, lastName: client.lastName, phone: client.phone, email: client.email || '' },
                     notes: client.notes || undefined,
+                    locale: language,
                     termsAccepted: allTermsAccepted,
                 }),
             });
@@ -191,13 +196,47 @@ export default function PublicBookingPage() {
                 window.location.href = data.checkoutUrl as string;
                 return;
             }
-            setResult(data as PublicBookingResult & { paymentMode?: string });
+            setResult(data as PublicBookingResult & { paymentMode?: string; manageUrl?: string });
             setStep('done');
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch {
             setSubmitError(t('publicBooking.errors.generic'));
         } finally {
             setSubmitting(false);
+        }
+    };
+
+    const waitlistFormValid = client.firstName.trim().length > 0 && client.lastName.trim().length > 0 && client.phone.replace(/\D/g, '').length >= 8;
+
+    const submitWaitlist = async () => {
+        if (!payload || !waitlistFormValid || waitlistSubmitting) return;
+        setWaitlistSubmitting(true);
+        setWaitlistError(null);
+        try {
+            const res = await fetch(`/api/public/salons/${encodeURIComponent(slug)}/waitlist`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    serviceIds: selectedServiceIds,
+                    addonIds: selectedAddonIds,
+                    workerId: selectedWorkerId,
+                    preferredDate: date,
+                    client: { firstName: client.firstName, lastName: client.lastName, phone: client.phone, email: client.email || '' },
+                    notes: client.notes || undefined,
+                    locale: language,
+                }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setWaitlistError(data.error || t('publicBooking.errors.generic'));
+                return;
+            }
+            setWaitlistDoneDate(date);
+            setWaitlistOpen(false);
+        } catch {
+            setWaitlistError(t('publicBooking.errors.generic'));
+        } finally {
+            setWaitlistSubmitting(false);
         }
     };
 
@@ -442,6 +481,36 @@ export default function PublicBookingPage() {
                                 </>
                             )}
                         </div>
+
+                        {/* Waitlist when the day has no free slot */}
+                        {!slotsLoading && date >= todayIso() && slots.every(s => !s.available) && (
+                            <div className="bg-white rounded-2xl border border-dashed border-[var(--color-primary)] p-4 space-y-3" data-testid="waitlist-panel">
+                                {waitlistDoneDate === date ? (
+                                    <p className="text-sm text-green-800 flex items-start gap-2" data-testid="waitlist-done"><CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" /> {t('publicBooking.waitlist.done', { date })}</p>
+                                ) : !waitlistOpen ? (
+                                    <>
+                                        <p className="font-bold text-gray-900">{t('publicBooking.waitlist.title')}</p>
+                                        <p className="text-sm text-gray-600">{t('publicBooking.waitlist.hint')}</p>
+                                        <button type="button" onClick={() => setWaitlistOpen(true)} className="px-4 py-2 rounded-xl bg-[var(--color-primary-light)] text-[var(--color-primary)] font-bold text-sm" data-testid="waitlist-join">{t('publicBooking.waitlist.join')}</button>
+                                    </>
+                                ) : (
+                                    <>
+                                        <p className="font-bold text-gray-900">{t('publicBooking.waitlist.title')}</p>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <input value={client.firstName} onChange={(e) => setClient({ ...client, firstName: e.target.value })} placeholder={`${t('publicBooking.firstName')} *`} className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="given-name" data-testid="waitlist-first-name" />
+                                            <input value={client.lastName} onChange={(e) => setClient({ ...client, lastName: e.target.value })} placeholder={`${t('publicBooking.lastName')} *`} className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="family-name" data-testid="waitlist-last-name" />
+                                            <input type="tel" value={client.phone} onChange={(e) => setClient({ ...client, phone: e.target.value })} placeholder={`${t('publicBooking.phone')} *`} className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="tel" data-testid="waitlist-phone" />
+                                            <input type="email" value={client.email} onChange={(e) => setClient({ ...client, email: e.target.value })} placeholder={t('publicBooking.email')} className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="email" data-testid="waitlist-email" />
+                                        </div>
+                                        {waitlistError && <p className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700" role="alert">{waitlistError}</p>}
+                                        <div className="flex gap-3">
+                                            <button type="button" onClick={() => setWaitlistOpen(false)} className="px-4 py-2 rounded-xl border border-gray-200 text-gray-700 font-bold text-sm">{t('publicBooking.waitlist.cancel')}</button>
+                                            <button type="button" disabled={!waitlistFormValid || waitlistSubmitting} onClick={submitWaitlist} className="px-4 py-2 rounded-xl bg-[var(--color-primary)] text-white font-bold text-sm disabled:opacity-40" data-testid="waitlist-submit">{t('publicBooking.waitlist.submit')}</button>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                        )}
                     </section>
                 )}
 
@@ -537,6 +606,13 @@ export default function PublicBookingPage() {
                                 <p className="font-black text-[var(--color-primary)] text-xl">{formatMoney(result.totalPrice)}</p>
                                 {result.depositAmount > 0 && result.paymentMode === 'demo' && <p className="text-sm text-amber-700">{t('publicBooking.done.depositDemo', { amount: formatMoney(result.depositAmount) })}</p>}
                                 {result.depositAmount > 0 && result.paymentMode === 'none' && <p className="text-sm text-amber-700">{t('publicBooking.done.depositLater', { amount: formatMoney(result.depositAmount) })}</p>}
+                            </div>
+                        )}
+                        {result?.manageUrl && (
+                            <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-700 space-y-1" data-testid="manage-link">
+                                <p>{t('publicBooking.done.manageHint')}</p>
+                                <a href={result.manageUrl} className="font-bold text-[var(--color-primary)] break-all underline">{t('publicBooking.done.manageLink')}</a>
+                                {client.email && <p className="text-xs text-gray-500">{t('publicBooking.done.emailSent', { email: client.email })}</p>}
                             </div>
                         )}
                         {returnNotice === 'success' && <p className="text-gray-700">{t('publicBooking.done.depositReceived')}</p>}

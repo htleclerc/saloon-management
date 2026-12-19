@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createSupabaseAdmin } from '@/lib/supabase/admin';
-import { getPublicSalon, createPublicBooking, PublicBookingError } from '@/lib/public-booking/server';
+import { getPublicSalon, createPublicBooking } from '@/lib/public-booking/server';
 import { PublicBookingRequestSchema } from '@/lib/validators/publicBooking.schemas';
 import { getProvider, isDemoMode } from '@/lib/payment/service';
 import { getPaymentConfig } from '@/lib/payment/config';
+import { enforcePublicRateLimit, publicErrorResponse, localeFromRequest } from '@/lib/public-booking/http';
+import { loadSalonMailContext, sendBookingCreatedEmails } from '@/lib/public-booking/emails';
 
 /**
  * POST /api/public/salons/[slug]/bookings
@@ -13,6 +15,8 @@ import { getPaymentConfig } from '@/lib/payment/config';
  * When a deposit is due and a payment provider is configured, a checkout URL is returned.
  */
 export async function POST(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
+    const limited = enforcePublicRateLimit(request, 'write');
+    if (limited) return limited;
     try {
         const { slug } = await context.params;
         const body = await request.json().catch(() => null);
@@ -61,12 +65,19 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
             }
         }
 
-        return NextResponse.json({ ...result, checkoutUrl, paymentMode }, { status: 201 });
+        // E-mails (client receipt + salon notice); failures are logged, never returned
+        const origin = request.nextUrl.origin;
+        const manageUrl = `${origin}/book/${slug}/manage/${result.manageToken}`;
+        const ctx = await loadSalonMailContext(admin, payload.salon.id);
+        await sendBookingCreatedEmails({
+            payload, ctx, locale: localeFromRequest(request, (body as { locale?: unknown })?.locale),
+            result, date: parsed.data.date,
+            client: { ...parsed.data.client, email: parsed.data.client.email || undefined },
+            notes: parsed.data.notes, manageUrl, checkoutUrl, dashboardUrl: `${origin}/appointments`,
+        });
+
+        return NextResponse.json({ ...result, checkoutUrl, paymentMode, manageUrl }, { status: 201 });
     } catch (error) {
-        if (error instanceof PublicBookingError) {
-            return NextResponse.json({ error: error.message }, { status: error.status });
-        }
-        console.error('Public booking error:', error);
-        return NextResponse.json({ error: 'Failed to create booking' }, { status: 500 });
+        return publicErrorResponse(error, 'Failed to create booking');
     }
 }

@@ -101,6 +101,7 @@ CREATE TABLE salon_settings (
     deposit_value NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (deposit_value >= 0),
     booking_terms JSONB NOT NULL DEFAULT '[]'::jsonb,
     managers_can_view_finances BOOLEAN NOT NULL DEFAULT TRUE, -- migrations/20261019_booking_team.sql
+    cancellation_hours INTEGER NOT NULL DEFAULT 24 CHECK (cancellation_hours >= 0), -- migrations/20261020_public_booking_manage_waitlist.sql
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -261,6 +262,10 @@ CREATE TABLE bookings (
     deposit_status VARCHAR(20) NOT NULL DEFAULT 'none' CHECK (deposit_status IN ('none', 'pending', 'paid', 'refunded', 'failed')),
     deposit_reference TEXT,
     terms_accepted_at TIMESTAMPTZ,
+    -- Client self-service link and cancellation (migrations/20261020_public_booking_manage_waitlist.sql)
+    manage_token UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
+    cancelled_at TIMESTAMPTZ,
+    cancellation_reason TEXT,
     created_by VARCHAR(100),
     updated_by VARCHAR(100),
     is_active BOOLEAN DEFAULT TRUE,
@@ -311,6 +316,29 @@ CREATE TABLE booking_addons (
     price_snapshot DECIMAL(10,2) NOT NULL DEFAULT 0,
     duration_snapshot INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (booking_id, addon_id)
+);
+
+-- Waitlist for days without a free slot (migrations/20261020_public_booking_manage_waitlist.sql)
+CREATE TABLE booking_waitlist (
+    id BIGSERIAL PRIMARY KEY,
+    salon_id BIGINT NOT NULL REFERENCES salons(id) ON DELETE CASCADE,
+    client_id BIGINT REFERENCES clients(id) ON DELETE SET NULL,
+    client_name VARCHAR(255) NOT NULL,
+    client_phone VARCHAR(50) NOT NULL,
+    client_email VARCHAR(255),
+    preferred_date DATE NOT NULL,
+    worker_id BIGINT REFERENCES workers(id) ON DELETE SET NULL,
+    service_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    addon_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    duration INTEGER NOT NULL DEFAULT 0,
+    total_price NUMERIC(10,2) NOT NULL DEFAULT 0,
+    notes TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'contacted', 'booked', 'cancelled')),
+    booking_id BIGINT REFERENCES bookings(id) ON DELETE SET NULL,
+    created_by VARCHAR(100),
+    updated_by VARCHAR(100),
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Financials

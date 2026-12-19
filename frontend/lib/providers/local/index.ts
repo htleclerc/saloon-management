@@ -9,7 +9,9 @@
  */
 
 import { IDataProvider, DataMode, PaginatedResponse, BookingFilters, IncomeFilters, ExpenseFilters, Review, ReviewFilters, PromoCode, InteractionHistory, SalonComment, BookingCreateData, IncomeCreateData, IncomeWorkerShare, WorkerStats, ClientStats, ClientAnalytics, DashboardAnalytics, Salon, User, UserSalon, SalonSettings, SalonStats, ServiceCategory, ServiceAddon, BookingAddon, Product, PaginationParams, BookingWithRelations, IncomeWithRelations, SalonWorker, SalaryPayment, PaymentStatusHistory, PaymentStatus, PayrollFilters, ReferralSettings, Referral } from '../types';
-import { Client, Service, Booking, Income, Expense, ExpenseCategory } from '@/types';
+import { Client, Service, Booking, Income, Expense, ExpenseCategory,
+    WaitlistEntry, WaitlistEntryCreateData
+} from '@/types';
 import { INITIAL_SALONS, INITIAL_WORKERS, INITIAL_CLIENTS, INITIAL_SERVICES, INITIAL_SERVICE_CATEGORIES, INITIAL_SERVICE_ADDONS, INITIAL_SERVICE_ADDON_LINKS, INITIAL_EXPENSE_CATEGORIES, INITIAL_SALON_SETTINGS } from '../../constants/initialData';
 
 const STORAGE_KEY = 'saloon-data';
@@ -29,6 +31,7 @@ interface LocalStorageData {
     serviceCategories: ServiceCategory[];
     serviceAddons: ServiceAddon[];
     serviceAddonLinks: { serviceId: number; addonId: number }[];
+    waitlist: WaitlistEntry[];
     salonSettings: SalonSettings[];
     tokens: any[];
     interactionHistory: InteractionHistory[];
@@ -89,6 +92,7 @@ export class LocalStorageProvider implements IDataProvider {
             serviceCategories: INITIAL_SERVICE_CATEGORIES,
             serviceAddons: INITIAL_SERVICE_ADDONS,
             serviceAddonLinks: INITIAL_SERVICE_ADDON_LINKS,
+            waitlist: [],
             salonSettings: INITIAL_SALON_SETTINGS,
             tokens: [],
             interactionHistory: [],
@@ -916,6 +920,43 @@ export class LocalStorageProvider implements IDataProvider {
         const allData = this.getData();
         allData.serviceAddons = allData.serviceAddons.filter(a => a.id !== id);
         allData.serviceAddonLinks = allData.serviceAddonLinks.filter(l => l.addonId !== id);
+        this.saveData(allData);
+    }
+
+    // Waitlist
+    async getWaitlistEntries(salonId: number, filters?: { status?: WaitlistEntry['status']; fromDate?: string }): Promise<WaitlistEntry[]> {
+        return this.getData().waitlist
+            .filter(w => w.salonId === salonId)
+            .filter(w => !filters?.status || w.status === filters.status)
+            .filter(w => !filters?.fromDate || w.preferredDate >= filters.fromDate)
+            .sort((a, b) => a.preferredDate.localeCompare(b.preferredDate) || a.id - b.id);
+    }
+
+    async getWaitlistEntry(id: number): Promise<WaitlistEntry | null> {
+        return this.getData().waitlist.find(w => w.id === id) || null;
+    }
+
+    async createWaitlistEntry(data: WaitlistEntryCreateData & { createdBy: string; updatedBy: string }): Promise<WaitlistEntry> {
+        const allData = this.getData();
+        const id = this.generateId(allData.waitlist);
+        const entry: WaitlistEntry = { ...data, id, status: data.status || 'waiting', createdAt: new Date(), updatedAt: new Date() };
+        allData.waitlist.push(entry);
+        this.saveData(allData);
+        return entry;
+    }
+
+    async updateWaitlistEntry(id: number, updates: Partial<WaitlistEntry>): Promise<WaitlistEntry> {
+        const allData = this.getData();
+        const index = allData.waitlist.findIndex(w => w.id === id);
+        if (index === -1) throw new Error(`Waitlist entry with id ${id} not found`);
+        allData.waitlist[index] = { ...allData.waitlist[index], ...updates, updatedAt: new Date() };
+        this.saveData(allData);
+        return allData.waitlist[index];
+    }
+
+    async deleteWaitlistEntry(id: number): Promise<void> {
+        const allData = this.getData();
+        allData.waitlist = allData.waitlist.filter(w => w.id !== id);
         this.saveData(allData);
     }
 

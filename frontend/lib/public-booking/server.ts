@@ -8,10 +8,11 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DepositType, OpeningHours } from '@/types';
+import type { BookingStatus, DepositStatus, DepositType, OpeningHours } from '@/types';
 import { calculateBookingTotals, calculateDeposit, buildAddonSnapshots } from '@/lib/domain/rules/pricingRules';
 import { computeAvailability, pickLeastBusyWorker, toMinutes, toTimeString, type AvailabilityBooking, type AvailabilitySlot } from '@/lib/domain/rules/availabilityRules';
-import type { PublicBookingRequest } from '@/lib/validators/publicBooking.schemas';
+import type { PublicBookingRequest, PublicRescheduleRequest, PublicWaitlistRequest } from '@/lib/validators/publicBooking.schemas';
+import { decideSelfService, depositOutcomeOnCancel, statusAfterClientReschedule, type DepositOutcome, type SelfServiceDenial } from '@/lib/domain/rules/publicBookingRules';
 
 // ============================================================
 // Public payloads
@@ -37,6 +38,8 @@ export interface PublicSalonSettings {
     depositValue: number;
     bookingTerms: string[];
     openingHours: OpeningHours[];
+    /** Minimum notice (hours) for a client to cancel or reschedule online */
+    cancellationHours: number;
 }
 
 export interface PublicService {
@@ -71,6 +74,11 @@ export interface PublicBookingResult {
     workerId?: number;
     time: string;
     endTime: string;
+    /** Secret token of the client self-service link */
+    manageToken: string;
+    duration: number;
+    serviceNames: string[];
+    addonNames: string[];
 }
 
 export class PublicBookingError extends Error {
@@ -147,6 +155,7 @@ export async function getPublicSalon(admin: Admin, slug: string): Promise<Public
             depositValue: num(settings?.deposit_value),
             bookingTerms: Array.isArray(settings?.booking_terms) ? settings.booking_terms : [],
             openingHours: Array.isArray(settings?.opening_hours) ? settings.opening_hours : [],
+            cancellationHours: settings?.cancellation_hours === null || settings?.cancellation_hours === undefined ? 24 : num(settings.cancellation_hours, 24),
         },
         categories: (categories || []).map((c: { id: number; name: string; display_order: number | null }) => ({ id: c.id, name: c.name, displayOrder: c.display_order ?? 0 })),
         services: (services || []).map((s: { id: number; category_id: number | null; name: string; description: string | null; price: unknown; duration: unknown }) => ({
@@ -313,7 +322,7 @@ export async function createPublicBooking(
             created_by: 'PUBLIC',
             updated_by: 'PUBLIC',
         }])
-        .select('id')
+        .select('id, manage_token')
         .single();
 
     if (error || !booking) throw new PublicBookingError(`Could not create booking: ${error?.message || 'unknown error'}`, 500);
@@ -346,5 +355,300 @@ export async function createPublicBooking(
         workerId,
         time: input.time,
         endTime,
+        manageToken: String(booking.manage_token || ''),
+        duration,
+        serviceNames: validServices.map(s => s.name),
+        addonNames: validAddons.map(a => a.name),
+    };
+}
+
+// ============================================================
+// Client self-service (manage link)
+// ============================================================
+
+/** What the client sees on /book/<slug>/manage/<token> */
+export interface PublicManagedBooking {
+    bookingId: number;
+    status: BookingStatus;
+    date: string;
+    time: string;
+    endTime: string;
+    duration: number;
+    clientFirstName: string;
+    serviceNames: string[];
+    addonNames: string[];
+    workerName?: string;
+    workerId?: number;
+    totalPrice: number;
+    depositAmount: number;
+    depositStatus: DepositStatus;
+    notes?: string;
+    cancellationHours: number;
+    canCancel: boolean;
+    canReschedule: boolean;
+    /** Why the client cannot act, when they cannot */
+    blockedReason?: SelfServiceDenial;
+    cancelledAt?: string;
+}
+
+interface ManagedBookingRow {
+    id: number;
+    client_id: number | null;
+    date: string;
+    time: string;
+    end_time: string | null;
+    duration: number;
+    status: BookingStatus;
+    notes: string | null;
+    total_price: unknown;
+    deposit_amount: unknown;
+    deposit_status: DepositStatus | null;
+    cancelled_at: string | null;
+    is_active: boolean | null;
+    booking_workers?: { worker_id: number; is_primary: boolean }[];
+    booking_services?: { service_id: number }[];
+    booking_addons?: { addon_id: number; name: string }[];
+    clients?: { name: string; email: string | null; phone: string | null } | { name: string; email: string | null; phone: string | null }[] | null;
+}
+
+const MANAGED_SELECT = 'id, client_id, date, time, end_time, duration, status, notes, total_price, deposit_amount, deposit_status, cancelled_at, is_active, booking_workers(worker_id, is_primary), booking_services(service_id), booking_addons(addon_id, name), clients(name, email, phone)';
+
+const clientOf = (row: ManagedBookingRow): { name: string; email: string | null; phone: string | null } | null =>
+    Array.isArray(row.clients) ? (row.clients[0] ?? null) : (row.clients ?? null);
+
+async function loadManagedRow(admin: Admin, salonId: number, token: string): Promise<ManagedBookingRow> {
+    const { data } = await admin
+        .from('bookings')
+        .select(MANAGED_SELECT)
+        .eq('salon_id', salonId)
+        .eq('manage_token', token)
+        .maybeSingle();
+    if (!data || (data as ManagedBookingRow).is_active === false) throw new PublicBookingError('Appointment not found', 404);
+    return data as unknown as ManagedBookingRow;
+}
+
+function toManagedBooking(payload: PublicSalonPayload, row: ManagedBookingRow, now: Date): PublicManagedBooking {
+    const primary = (row.booking_workers || []).find(w => w.is_primary) || (row.booking_workers || [])[0];
+    const worker = primary ? payload.workers.find(w => w.id === primary.worker_id) : undefined;
+    const serviceIds = (row.booking_services || []).map(s => s.service_id);
+    const decision = decideSelfService({ date: row.date, time: String(row.time).slice(0, 5), status: row.status }, payload.settings.cancellationHours, now);
+    const client = clientOf(row);
+    return {
+        bookingId: row.id,
+        status: row.status,
+        date: row.date,
+        time: String(row.time).slice(0, 5),
+        endTime: String(row.end_time || '').slice(0, 5),
+        duration: num(row.duration),
+        clientFirstName: (client?.name || '').split(' ')[0] || '',
+        serviceNames: serviceIds.map(id => payload.services.find(s => s.id === id)?.name).filter((n): n is string => !!n),
+        addonNames: (row.booking_addons || []).map(a => a.name),
+        workerName: worker?.name,
+        workerId: worker?.id,
+        totalPrice: num(row.total_price),
+        depositAmount: num(row.deposit_amount),
+        depositStatus: row.deposit_status || 'none',
+        notes: row.notes || undefined,
+        cancellationHours: payload.settings.cancellationHours,
+        canCancel: decision.allowed,
+        canReschedule: decision.allowed,
+        blockedReason: decision.allowed ? undefined : decision.reason,
+        cancelledAt: row.cancelled_at || undefined,
+    };
+}
+
+export async function getPublicManagedBooking(admin: Admin, payload: PublicSalonPayload, token: string, now: Date = new Date()): Promise<PublicManagedBooking> {
+    const row = await loadManagedRow(admin, payload.salon.id, token);
+    return toManagedBooking(payload, row, now);
+}
+
+export interface PublicCancelResult {
+    booking: PublicManagedBooking;
+    depositOutcome: DepositOutcome;
+    clientEmail?: string;
+}
+
+export async function cancelPublicBooking(
+    admin: Admin,
+    payload: PublicSalonPayload,
+    token: string,
+    reason: string | undefined,
+    now: Date = new Date()
+): Promise<PublicCancelResult> {
+    const row = await loadManagedRow(admin, payload.salon.id, token);
+    const decision = decideSelfService({ date: row.date, time: String(row.time).slice(0, 5), status: row.status }, payload.settings.cancellationHours, now);
+    if (!decision.allowed) throw new PublicBookingError(selfServiceMessage(decision.reason, payload.settings.cancellationHours), 409);
+
+    const depositOutcome = depositOutcomeOnCancel(row.deposit_status || 'none', decision.hoursUntilStart, payload.settings.cancellationHours);
+    const updates: Record<string, unknown> = {
+        status: 'Cancelled',
+        cancelled_at: now.toISOString(),
+        cancellation_reason: reason || null,
+        updated_by: 'PUBLIC',
+        updated_at: now.toISOString(),
+    };
+    if (depositOutcome === 'dropped') updates.deposit_status = 'none';
+
+    const { error } = await admin.from('bookings').update(updates).eq('id', row.id);
+    if (error) throw new PublicBookingError(`Could not cancel: ${error.message}`, 500);
+
+    await admin.from('interaction_history').insert([{
+        salon_id: payload.salon.id, entity_type: 'booking', entity_id: row.id, user_code: 'PUBLIC',
+        action: 'cancelled', comment: `Cancelled by the client from the public link${reason ? `: ${reason}` : ''}${depositOutcome === 'kept' ? ' (deposit kept: late cancellation)' : depositOutcome === 'refundable' ? ' (deposit refundable)' : ''}`,
+    }]);
+
+    const updated: ManagedBookingRow = { ...row, status: 'Cancelled', cancelled_at: now.toISOString(), deposit_status: depositOutcome === 'dropped' ? 'none' : row.deposit_status };
+    return { booking: toManagedBooking(payload, updated, now), depositOutcome, clientEmail: clientOf(row)?.email || undefined };
+}
+
+export interface PublicRescheduleResult {
+    booking: PublicManagedBooking;
+    previousDate: string;
+    previousTime: string;
+    clientEmail?: string;
+}
+
+export async function reschedulePublicBooking(
+    admin: Admin,
+    payload: PublicSalonPayload,
+    token: string,
+    input: PublicRescheduleRequest,
+    now: Date = new Date()
+): Promise<PublicRescheduleResult> {
+    const { settings } = payload;
+    const row = await loadManagedRow(admin, payload.salon.id, token);
+    const decision = decideSelfService({ date: row.date, time: String(row.time).slice(0, 5), status: row.status }, settings.cancellationHours, now);
+    if (!decision.allowed) throw new PublicBookingError(selfServiceMessage(decision.reason, settings.cancellationHours), 409);
+
+    const [y, m, d] = input.date.split('-').map(Number);
+    const bookingDay = new Date(y, m - 1, d);
+    const maxDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + settings.bookingAdvanceDays);
+    if (bookingDay > maxDay) throw new PublicBookingError(`Bookings are open up to ${settings.bookingAdvanceDays} days ahead`, 400);
+
+    const duration = num(row.duration) || settings.bookingSlotDuration;
+    const primary = (row.booking_workers || []).find(w => w.is_primary) || (row.booking_workers || [])[0];
+    const requestedWorkerId = primary?.worker_id;
+
+    // The booking itself must not block its own new slot
+    const dayBookings = (await loadDayBookings(admin, payload.salon.id, input.date)).filter(b => b.id !== row.id);
+    const slots = computeAvailability({
+        date: input.date,
+        openingHours: settings.openingHours,
+        slotInterval: settings.bookingSlotDuration,
+        duration,
+        bookings: dayBookings,
+        workerIds: payload.workers.map(w => w.id),
+        requestedWorkerId,
+        now,
+    });
+    const slot = slots.find(s => s.time === input.time);
+    if (!slot || !slot.available) throw new PublicBookingError('This time slot is no longer available', 409);
+
+    const newStatus = statusAfterClientReschedule(row.status);
+    const endTime = toTimeString(toMinutes(input.time) + duration);
+    const { error } = await admin.from('bookings').update({
+        date: input.date, time: input.time, end_time: endTime, status: newStatus, updated_by: 'PUBLIC', updated_at: now.toISOString(),
+    }).eq('id', row.id);
+    if (error) throw new PublicBookingError(`Could not reschedule: ${error.message}`, 500);
+
+    await admin.from('interaction_history').insert([{
+        salon_id: payload.salon.id, entity_type: 'booking', entity_id: row.id, user_code: 'PUBLIC',
+        action: 'rescheduled', comment: `Moved by the client from ${row.date} ${String(row.time).slice(0, 5)} to ${input.date} ${input.time}`,
+    }]);
+
+    const updated: ManagedBookingRow = { ...row, date: input.date, time: input.time, end_time: endTime, status: newStatus };
+    return { booking: toManagedBooking(payload, updated, now), previousDate: row.date, previousTime: String(row.time).slice(0, 5), clientEmail: clientOf(row)?.email || undefined };
+}
+
+export const selfServiceMessage = (reason: SelfServiceDenial | undefined, cancellationHours: number): string => {
+    switch (reason) {
+        case 'past': return 'This appointment has already started or is in the past';
+        case 'tooLate': return `Changes must be made at least ${cancellationHours} hours before the appointment. Please call the salon.`;
+        case 'status': return 'This appointment can no longer be changed online';
+        default: return 'This appointment cannot be changed';
+    }
+};
+
+// ============================================================
+// Waitlist
+// ============================================================
+
+export interface PublicWaitlistResult {
+    waitlistId: number;
+    clientId: number;
+    preferredDate: string;
+    duration: number;
+    totalPrice: number;
+    serviceNames: string[];
+    addonNames: string[];
+    workerName?: string;
+}
+
+export async function createPublicWaitlistEntry(
+    admin: Admin,
+    payload: PublicSalonPayload,
+    input: PublicWaitlistRequest,
+    now: Date = new Date()
+): Promise<PublicWaitlistResult> {
+    const { salon, settings } = payload;
+    if (!settings.allowOnlineBooking) throw new PublicBookingError('Online booking is disabled for this salon', 403);
+
+    const services = input.serviceIds.map(id => payload.services.find(s => s.id === id));
+    if (services.some(s => !s)) throw new PublicBookingError('Unknown service', 400);
+    const validServices = services as PublicService[];
+    const offeredAddonIds = new Set(validServices.flatMap(s => s.addonIds));
+    const addons = input.addonIds.map(id => payload.addons.find(a => a.id === id));
+    if (addons.some(a => !a) || input.addonIds.some(id => !offeredAddonIds.has(id))) {
+        throw new PublicBookingError('An extra is not available for the selected services', 400);
+    }
+    const validAddons = addons as PublicAddon[];
+    const worker = input.workerId !== undefined ? payload.workers.find(w => w.id === input.workerId) : undefined;
+    if (input.workerId !== undefined && !worker) throw new PublicBookingError('Unknown stylist', 400);
+
+    const [y, m, d] = input.preferredDate.split('-').map(Number);
+    const wanted = new Date(y, m - 1, d);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (wanted < today) throw new PublicBookingError('The preferred date is in the past', 400);
+
+    const totals = calculateBookingTotals(validServices, validAddons);
+    const clientId = await findOrCreateClient(admin, salon.id, input.client);
+
+    const { data: entry, error } = await admin
+        .from('booking_waitlist')
+        .insert([{
+            salon_id: salon.id,
+            client_id: clientId,
+            client_name: fullName(input.client.firstName, input.client.lastName),
+            client_phone: input.client.phone.trim(),
+            client_email: input.client.email ? input.client.email.trim().toLowerCase() : null,
+            preferred_date: input.preferredDate,
+            worker_id: input.workerId ?? null,
+            service_ids: input.serviceIds,
+            addon_ids: input.addonIds,
+            duration: totals.totalDuration,
+            total_price: totals.totalPrice,
+            notes: input.notes || null,
+            status: 'waiting',
+            created_by: 'PUBLIC',
+            updated_by: 'PUBLIC',
+        }])
+        .select('id')
+        .single();
+    if (error || !entry) throw new PublicBookingError(`Could not join the waitlist: ${error?.message || 'unknown error'}`, 500);
+
+    await admin.from('interaction_history').insert([{
+        salon_id: salon.id, entity_type: 'waitlist', entity_id: entry.id, user_code: 'PUBLIC',
+        action: 'created', comment: `Waitlist request for ${input.preferredDate} by ${fullName(input.client.firstName, input.client.lastName)}`,
+    }]);
+
+    return {
+        waitlistId: entry.id,
+        clientId,
+        preferredDate: input.preferredDate,
+        duration: totals.totalDuration,
+        totalPrice: totals.totalPrice,
+        serviceNames: validServices.map(s => s.name),
+        addonNames: validAddons.map(a => a.name),
+        workerName: worker?.name,
     };
 }

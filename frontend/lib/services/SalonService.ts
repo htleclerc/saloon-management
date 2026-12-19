@@ -66,11 +66,12 @@ export class SalonService extends BaseService {
      */
     async updateSettings(salonId: number, data: Partial<SalonSettings>): Promise<SalonSettings> {
         // Zod validation of the online booking rules (deposit, terms) when present
-        if (data.depositType !== undefined || data.depositValue !== undefined || data.bookingTerms !== undefined) {
+        if (data.depositType !== undefined || data.depositValue !== undefined || data.bookingTerms !== undefined || data.cancellationHours !== undefined) {
             SalonBookingSettingsSchema.parse({
                 depositType: data.depositType,
                 depositValue: data.depositValue,
                 bookingTerms: data.bookingTerms,
+                cancellationHours: data.cancellationHours,
             });
         }
 

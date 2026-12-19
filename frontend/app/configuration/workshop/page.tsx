@@ -47,6 +47,7 @@ export default function WorkshopSettingsPage() {
     const [bookingTerms, setBookingTerms] = useState<string[]>([]);
     const [newTerm, setNewTerm] = useState("");
     const [managersCanViewFinances, setManagersCanViewFinances] = useState(true);
+    const [cancellationHours, setCancellationHours] = useState("24");
     const [salonSlug, setSalonSlug] = useState("");
     const [linkCopied, setLinkCopied] = useState(false);
     const publicBookingUrl = salonSlug && typeof window !== 'undefined' ? `${window.location.origin}/book/${salonSlug}` : "";
@@ -151,6 +152,7 @@ export default function WorkshopSettingsPage() {
                 setDepositValue(String(salonSettings.depositValue ?? 0));
                 setBookingTerms(salonSettings.bookingTerms || []);
                 setManagersCanViewFinances(salonSettings.managersCanViewFinances !== false);
+                setCancellationHours(String(salonSettings.cancellationHours ?? 24));
             }
         } catch (error) {
             console.error("Failed to load settings:", error);
@@ -185,6 +187,7 @@ export default function WorkshopSettingsPage() {
                     depositValue: Number(depositValue) || 0,
                     bookingTerms: bookingTerms.map(term => term.trim()).filter(Boolean),
                     managersCanViewFinances,
+                    cancellationHours: Math.max(0, Math.round(Number(cancellationHours) || 0)),
                 });
             } catch (settingsError) {
                 console.warn("Could not save salon settings:", settingsError);
@@ -360,6 +363,21 @@ export default function WorkshopSettingsPage() {
                             className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary text-sm disabled:opacity-50"
                         />
                         <p className="text-xs text-gray-500 mt-1">{t("configuration.workshop.onlineBooking.depositHint")}</p>
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">{t("configuration.workshop.onlineBooking.cancellationHours")}</label>
+                        <input
+                            type="number"
+                            min={0}
+                            max={720}
+                            step={1}
+                            value={cancellationHours}
+                            onChange={(e) => setCancellationHours(e.target.value)}
+                            readOnly={!canModify}
+                            className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary text-sm disabled:opacity-50"
+                            data-testid="cancellation-hours"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">{t("configuration.workshop.onlineBooking.cancellationHoursHint")}</p>
                     </div>
                 </div>
 

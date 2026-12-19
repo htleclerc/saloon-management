@@ -24,7 +24,8 @@ import type {
     InteractionHistory, SalonComment,
     PaginationParams, PaginatedResponse,
     // Payroll
-    SalaryPayment, PaymentStatusHistory, PaymentStatus, PayrollFilters
+    SalaryPayment, PaymentStatusHistory, PaymentStatus, PayrollFilters,
+    WaitlistEntry, WaitlistEntryCreateData
 } from '@/types/index';
 
 /** Row shapes of the add-on tables (snake_case, as returned by Supabase) */
@@ -54,6 +55,28 @@ interface BookingAddonRow {
 interface BookingWorkerRow {
     worker_id: number;
     is_primary?: boolean | null;
+}
+
+interface WaitlistRow {
+    id: number;
+    salon_id: number;
+    client_id: number | null;
+    client_name: string;
+    client_phone: string;
+    client_email: string | null;
+    preferred_date: string;
+    worker_id: number | null;
+    service_ids: number[] | null;
+    addon_ids: number[] | null;
+    duration: number | null;
+    total_price: number | string | null;
+    notes: string | null;
+    status: WaitlistEntry['status'];
+    booking_id: number | null;
+    created_by: string | null;
+    updated_by: string | null;
+    created_at: string;
+    updated_at: string;
 }
 
 export class SupabaseProvider implements IDataProvider {
@@ -938,6 +961,7 @@ export class SupabaseProvider implements IDataProvider {
             depositValue: Number(db.deposit_value) || 0,
             bookingTerms: Array.isArray(db.booking_terms) ? db.booking_terms : [],
             managersCanViewFinances: db.managers_can_view_finances !== false,
+            cancellationHours: db.cancellation_hours === null || db.cancellation_hours === undefined ? 24 : Number(db.cancellation_hours),
             createdAt: new Date(db.created_at),
             updatedAt: new Date(db.updated_at)
         };
@@ -963,6 +987,7 @@ export class SupabaseProvider implements IDataProvider {
         if (settings.depositValue !== undefined) db.deposit_value = settings.depositValue;
         if (settings.bookingTerms !== undefined) db.booking_terms = settings.bookingTerms;
         if (settings.managersCanViewFinances !== undefined) db.managers_can_view_finances = settings.managersCanViewFinances;
+        if (settings.cancellationHours !== undefined) db.cancellation_hours = settings.cancellationHours;
         return db;
     }
 
@@ -1776,6 +1801,103 @@ export class SupabaseProvider implements IDataProvider {
             .eq('id', id);
 
         if (error) throw new Error(`Failed to delete service add-on: ${error.message}`);
+    }
+
+    // ============================================
+    // WAITLIST
+    // ============================================
+
+    async getWaitlistEntries(salonId: number, filters?: { status?: WaitlistEntry['status']; fromDate?: string }): Promise<WaitlistEntry[]> {
+        if (isNaN(salonId)) return [];
+        let query = supabase
+            .from('booking_waitlist')
+            .select('*')
+            .eq('salon_id', salonId)
+            .order('preferred_date', { ascending: true })
+            .order('id', { ascending: true });
+        if (filters?.status) query = query.eq('status', filters.status);
+        if (filters?.fromDate) query = query.gte('preferred_date', filters.fromDate);
+
+        const { data, error } = await query;
+        if (error) throw new Error(`Failed to fetch waitlist: ${error.message}`);
+        return ((data || []) as WaitlistRow[]).map(this.mapWaitlistFromDB);
+    }
+
+    async getWaitlistEntry(id: number): Promise<WaitlistEntry | null> {
+        const { data, error } = await supabase.from('booking_waitlist').select('*').eq('id', id).single();
+        if (error || !data) return null;
+        return this.mapWaitlistFromDB(data as WaitlistRow);
+    }
+
+    async createWaitlistEntry(data: WaitlistEntryCreateData & { createdBy: string; updatedBy: string }): Promise<WaitlistEntry> {
+        const { data: created, error } = await supabase
+            .from('booking_waitlist')
+            .insert([this.mapWaitlistToDB({ ...data, status: data.status || 'waiting' })])
+            .select()
+            .single();
+        if (error) throw new Error(`Failed to create waitlist entry: ${error.message}`);
+        return this.mapWaitlistFromDB(created as WaitlistRow);
+    }
+
+    async updateWaitlistEntry(id: number, data: Partial<WaitlistEntry>): Promise<WaitlistEntry> {
+        const { data: updated, error } = await supabase
+            .from('booking_waitlist')
+            .update({ ...this.mapWaitlistToDB(data), updated_at: new Date().toISOString() })
+            .eq('id', id)
+            .select()
+            .single();
+        if (error) throw new Error(`Failed to update waitlist entry: ${error.message}`);
+        return this.mapWaitlistFromDB(updated as WaitlistRow);
+    }
+
+    async deleteWaitlistEntry(id: number): Promise<void> {
+        const { error } = await supabase.from('booking_waitlist').delete().eq('id', id);
+        if (error) throw new Error(`Failed to delete waitlist entry: ${error.message}`);
+    }
+
+    private mapWaitlistFromDB(db: WaitlistRow): WaitlistEntry {
+        return {
+            id: db.id,
+            salonId: db.salon_id,
+            clientId: db.client_id ?? undefined,
+            clientName: db.client_name,
+            clientPhone: db.client_phone,
+            clientEmail: db.client_email ?? undefined,
+            preferredDate: db.preferred_date,
+            workerId: db.worker_id ?? undefined,
+            serviceIds: Array.isArray(db.service_ids) ? db.service_ids : [],
+            addonIds: Array.isArray(db.addon_ids) ? db.addon_ids : [],
+            duration: Number(db.duration) || 0,
+            totalPrice: Number(db.total_price) || 0,
+            notes: db.notes ?? undefined,
+            status: db.status || 'waiting',
+            bookingId: db.booking_id ?? undefined,
+            createdAt: new Date(db.created_at),
+            updatedAt: new Date(db.updated_at),
+            createdBy: db.created_by || 'SYSTEM',
+            updatedBy: db.updated_by || 'SYSTEM',
+        };
+    }
+
+    private mapWaitlistToDB(entry: Partial<WaitlistEntry>): Partial<WaitlistRow> {
+        const db: Partial<WaitlistRow> = {};
+        if (entry.salonId !== undefined) db.salon_id = entry.salonId;
+        if (entry.clientId !== undefined) db.client_id = entry.clientId;
+        if (entry.clientName !== undefined) db.client_name = entry.clientName;
+        if (entry.clientPhone !== undefined) db.client_phone = entry.clientPhone;
+        if (entry.clientEmail !== undefined) db.client_email = entry.clientEmail || null;
+        if (entry.preferredDate !== undefined) db.preferred_date = entry.preferredDate;
+        if (entry.workerId !== undefined) db.worker_id = entry.workerId;
+        if (entry.serviceIds !== undefined) db.service_ids = entry.serviceIds;
+        if (entry.addonIds !== undefined) db.addon_ids = entry.addonIds;
+        if (entry.duration !== undefined) db.duration = entry.duration;
+        if (entry.totalPrice !== undefined) db.total_price = entry.totalPrice;
+        if (entry.notes !== undefined) db.notes = entry.notes || null;
+        if (entry.status !== undefined) db.status = entry.status;
+        if (entry.bookingId !== undefined) db.booking_id = entry.bookingId;
+        if (entry.createdBy !== undefined) db.created_by = entry.createdBy;
+        if (entry.updatedBy !== undefined) db.updated_by = entry.updatedBy;
+        return db;
     }
 
     async getAddonsForService(serviceId: number): Promise<ServiceAddon[]> {

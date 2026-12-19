@@ -84,6 +84,8 @@ export interface SalonSettings {
     bookingTerms?: string[];
     /** When false, managers do not see income, expenses and reports (default true) */
     managersCanViewFinances?: boolean;
+    /** Minimum notice (hours) for a client to cancel or reschedule from the public link (default 24) */
+    cancellationHours?: number;
     sendEmailConfirmations: boolean;
     sendSmsReminders: boolean;
     tipsEnabled: boolean;
@@ -337,6 +339,40 @@ export type BookingStatus =
 /** Deposit lifecycle on a booking */
 export type DepositStatus = 'none' | 'pending' | 'paid' | 'refunded' | 'failed';
 
+// ============================================================
+// WAITLIST
+// ============================================================
+
+export type WaitlistStatus = 'waiting' | 'contacted' | 'booked' | 'cancelled';
+
+/** A client who wanted a day with no free slot and asked to be called back */
+export interface WaitlistEntry {
+    id: number;
+    salonId: number;
+    clientId?: number;
+    clientName: string;
+    clientPhone: string;
+    clientEmail?: string;
+    preferredDate: string;   // YYYY-MM-DD
+    workerId?: number;       // Requested stylist, if any
+    serviceIds: number[];
+    addonIds: number[];
+    duration: number;        // minutes, services + add-ons
+    totalPrice: number;
+    notes?: string;
+    status: WaitlistStatus;
+    bookingId?: number;      // Booking created when the client got a slot
+    createdAt: Date;
+    updatedAt: Date;
+    createdBy: string;
+    updatedBy: string;
+}
+
+export type WaitlistEntryCreateData = Omit<WaitlistEntry, 'id' | 'createdAt' | 'updatedAt' | 'status' | 'createdBy' | 'updatedBy'> & {
+    status?: WaitlistStatus;
+    createdBy?: string;
+};
+
 export interface Booking {
     id: number;
     salonId: number;
@@ -354,6 +390,9 @@ export interface Booking {
     depositStatus?: DepositStatus;
     depositReference?: string;  // Payment provider reference (checkout session, intent...)
     termsAcceptedAt?: Date;     // When the client accepted the salon booking terms
+    manageToken?: string;       // Secret token of the client self-service link
+    cancelledAt?: Date;
+    cancellationReason?: string;
     clientName?: string;   // Joined field
     clientPhone?: string;  // Joined field from Client
     clientEmail?: string;  // Joined field from Client

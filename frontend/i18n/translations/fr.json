@@ -939,7 +939,8 @@
       "none": "Aucune styliste affectée (n'importe qui)",
       "updated": "Équipe mise à jour",
       "busyHint": "Une styliste déjà réservée sur ce créneau ne peut pas être ajoutée."
-    }
+    },
+    "waitlist": "Liste d'attente"
   },
   "booking": {
     "title": "Réserver un rendez-vous",
@@ -2308,7 +2309,9 @@
         "terms": "Mentions à accepter",
         "termsDesc": "Chaque mention est affichée comme une case obligatoire à la fin de la réservation (préparation des cheveux, frais, lieu...).",
         "noTerms": "Aucune mention pour le moment.",
-        "termPlaceholder": "ex. Mes cheveux seront lavés et séchés avant le rendez-vous"
+        "termPlaceholder": "ex. Mes cheveux seront lavés et séchés avant le rendez-vous",
+        "cancellationHours": "Délai d'annulation en ligne (heures)",
+        "cancellationHoursHint": "Les clientes peuvent annuler ou déplacer depuis le lien reçu par e-mail jusqu'à ce nombre d'heures avant le rendez-vous. 0 = jusqu'au début du rendez-vous."
       },
       "teamAccess": {
         "title": "Accès de l'équipe",
@@ -2512,7 +2515,94 @@
       "depositCancelledHint": "Votre réservation est enregistrée mais ne sera confirmée qu'après paiement de l'acompte. Contactez le salon pour le régler.",
       "depositDemo": "Mode démo : l'acompte de {{amount}} est simulé.",
       "depositLater": "Un acompte de {{amount}} est demandé ; le salon vous contactera pour l'encaisser.",
-      "bookAnother": "Prendre un autre rendez-vous"
+      "bookAnother": "Prendre un autre rendez-vous",
+      "manageHint": "Conservez ce lien pour modifier ou annuler votre rendez-vous :",
+      "manageLink": "Gérer mon rendez-vous",
+      "emailSent": "Une confirmation a été envoyée à {{email}}."
+    },
+    "waitlist": {
+      "title": "Rejoindre la liste d'attente",
+      "hint": "Aucun créneau ce jour-là ? Laissez vos coordonnées, le salon vous rappellera si une place se libère.",
+      "join": "Rejoindre la liste d'attente",
+      "submit": "Envoyer ma demande",
+      "cancel": "Annuler",
+      "done": "Vous êtes sur la liste d'attente pour le {{date}}. Le salon vous contactera si une place se libère.",
+      "alreadyDone": "Demande envoyée"
+    },
+    "manage": {
+      "title": "Votre rendez-vous",
+      "notFound": "Ce lien n'est pas valide ou le rendez-vous n'existe plus.",
+      "status": {
+        "Created": "Reçu",
+        "Pending": "En attente de confirmation du salon",
+        "PendingApproval": "En attente d'approbation du salon",
+        "Confirmed": "Confirmé",
+        "Rescheduled": "Déplacé, en attente de confirmation du salon",
+        "Started": "En cours",
+        "Finished": "Terminé",
+        "Closed": "Clôturé",
+        "Cancelled": "Annulé"
+      },
+      "policy": "Vous pouvez annuler ou déplacer en ligne jusqu'à {{hours}} h avant le rendez-vous.",
+      "policyZero": "Vous pouvez annuler ou déplacer en ligne jusqu'au début du rendez-vous.",
+      "blocked": {
+        "past": "Ce rendez-vous a déjà commencé.",
+        "tooLate": "Le délai de modification est dépassé. Merci d’appeler le salon.",
+        "status": "Ce rendez-vous ne peut plus être modifié en ligne."
+      },
+      "reschedule": "Déplacer",
+      "rescheduleTitle": "Choisissez une nouvelle date et heure",
+      "confirmReschedule": "Déplacer au {{date}} à {{time}}",
+      "rescheduled": "Votre rendez-vous a été déplacé. Le salon confirmera le nouvel horaire.",
+      "cancel": "Annuler le rendez-vous",
+      "cancelTitle": "Annuler ce rendez-vous ?",
+      "cancelReason": "Motif (facultatif)",
+      "cancelConfirm": "Oui, l'annuler",
+      "cancelKeep": "Garder mon rendez-vous",
+      "cancelled": "Votre rendez-vous est annulé.",
+      "depositRefundable": "Votre acompte de {{amount}} vous sera remboursé par le salon.",
+      "depositKept": "Annulation tardive : l'acompte de {{amount}} est conservé par le salon.",
+      "deposit": {
+        "none": "",
+        "pending": "Acompte de {{amount}} à régler",
+        "paid": "Acompte de {{amount}} payé",
+        "refunded": "Acompte remboursé",
+        "failed": "Paiement de l'acompte échoué"
+      },
+      "bookAgain": "Prendre un nouveau rendez-vous",
+      "callSalon": "Appeler le salon"
     }
+  },
+  "waitlist": {
+    "title": "Liste d'attente",
+    "subtitle": "Clientes qui voulaient un jour sans créneau libre. Rappelez-les quand une place se libère.",
+    "empty": "Personne n'attend pour le moment.",
+    "showClosed": "Afficher réservées et annulées",
+    "hideClosed": "Masquer réservées et annulées",
+    "preferredDate": "Date souhaitée",
+    "anyStylist": "N'importe quelle styliste",
+    "requested": "Demande du {{date}}",
+    "status": {
+      "waiting": "En attente",
+      "contacted": "Contactée",
+      "booked": "Réservée",
+      "cancelled": "Annulée"
+    },
+    "actions": {
+      "contacted": "Marquer contactée",
+      "reopen": "Remettre en attente",
+      "booked": "Marquer réservée",
+      "cancel": "Annuler la demande",
+      "book": "Prendre un rendez-vous",
+      "delete": "Supprimer"
+    },
+    "bookingIdPrompt": "Numéro du rendez-vous créé pour cette cliente",
+    "bookingLink": "Rendez-vous #{{id}}",
+    "statusUpdated": "Entrée de liste d'attente mise à jour",
+    "deleted": "Entrée de liste d'attente supprimée",
+    "deleteConfirm": "Supprimer cette demande de liste d'attente ?",
+    "loadError": "Impossible de charger la liste d'attente",
+    "notes": "Notes",
+    "count": "{{count}} en attente"
   }
 }

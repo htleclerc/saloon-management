@@ -69,7 +69,21 @@ export {
     PublicBookingRequestSchema,
     PublicAvailabilityQuerySchema,
     type PublicBookingRequest,
+    PublicRescheduleRequestSchema,
+    PublicCancelRequestSchema,
+    PublicWaitlistRequestSchema,
+    ManageTokenSchema,
+    type PublicRescheduleRequest,
+    type PublicWaitlistRequest,
 } from './publicBooking.schemas';
+
+export {
+    WaitlistStatusSchema,
+    WaitlistEntryCreateSchema,
+    WaitlistEntryUpdateSchema,
+    type WaitlistEntryCreateInput,
+    type WaitlistEntryUpdateInput,
+} from './waitlist.schemas';
 
 export {
     IncomeCreateSchema,

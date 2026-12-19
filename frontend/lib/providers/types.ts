@@ -18,6 +18,8 @@ import {
     ServiceCategory, Service, ServiceAddon, Product,
     // Bookings
     Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingAddon,
+    // Waitlist
+    WaitlistEntry, WaitlistEntryCreateData,
     // Incomes
     Income, IncomeWithRelations, IncomeCreateData, IncomeWorkerShare, IncomeFilters,
     // Expenses
@@ -206,6 +208,15 @@ export interface IDataProvider {
     // Booking-Addon junction (snapshots)
     getBookingAddons(bookingId: number): Promise<BookingAddon[]>;
     setBookingAddons(bookingId: number, addons: BookingAddon[]): Promise<void>;
+
+    // ============================================
+    // WAITLIST (clients waiting for a slot)
+    // ============================================
+    getWaitlistEntries(salonId: number, filters?: { status?: WaitlistEntry['status']; fromDate?: string }): Promise<WaitlistEntry[]>;
+    getWaitlistEntry(id: number): Promise<WaitlistEntry | null>;
+    createWaitlistEntry(data: WaitlistEntryCreateData & { createdBy: string; updatedBy: string }): Promise<WaitlistEntry>;
+    updateWaitlistEntry(id: number, data: Partial<WaitlistEntry>): Promise<WaitlistEntry>;
+    deleteWaitlistEntry(id: number): Promise<void>;
 
     // ============================================
     // INCOMES

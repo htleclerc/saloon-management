@@ -939,7 +939,8 @@
       "none": "No stylist assigned yet (any available)",
       "updated": "Team updated",
       "busyHint": "A stylist already booked on that slot cannot be added."
-    }
+    },
+    "waitlist": "Waitlist"
   },
   "booking": {
     "title": "Book Appointment",
@@ -1750,7 +1751,9 @@
         "terms": "Booking terms",
         "termsDesc": "Each statement is shown as a mandatory checkbox at the end of the booking (hair preparation, fees, location...).",
         "noTerms": "No statement yet.",
-        "termPlaceholder": "e.g. My hair will be washed and blow dried before the appointment"
+        "termPlaceholder": "e.g. My hair will be washed and blow dried before the appointment",
+        "cancellationHours": "Online cancellation notice (hours)",
+        "cancellationHoursHint": "Clients can cancel or reschedule from their e-mail link up to this many hours before the appointment. 0 = until the appointment starts."
       },
       "teamAccess": {
         "title": "Team access",
@@ -2512,7 +2515,94 @@
       "depositCancelledHint": "Your booking is saved but not confirmed until the deposit is paid. Contact the salon to pay it.",
       "depositDemo": "Demo mode: the deposit of {{amount}} is simulated.",
       "depositLater": "A deposit of {{amount}} is due; the salon will contact you to collect it.",
-      "bookAnother": "Book another appointment"
+      "bookAnother": "Book another appointment",
+      "manageHint": "Keep this link to change or cancel your appointment:",
+      "manageLink": "Manage my appointment",
+      "emailSent": "A confirmation was sent to {{email}}."
+    },
+    "waitlist": {
+      "title": "Join the waitlist",
+      "hint": "No slot on this day? Leave your details and the salon will call you back if one opens up.",
+      "join": "Join the waitlist",
+      "submit": "Send my request",
+      "cancel": "Cancel",
+      "done": "You are on the waitlist for {{date}}. The salon will contact you if a slot opens up.",
+      "alreadyDone": "Request sent"
+    },
+    "manage": {
+      "title": "Your appointment",
+      "notFound": "This link is not valid or the appointment no longer exists.",
+      "status": {
+        "Created": "Received",
+        "Pending": "Waiting for salon confirmation",
+        "PendingApproval": "Waiting for salon approval",
+        "Confirmed": "Confirmed",
+        "Rescheduled": "Moved, waiting for salon confirmation",
+        "Started": "In progress",
+        "Finished": "Done",
+        "Closed": "Closed",
+        "Cancelled": "Cancelled"
+      },
+      "policy": "You can cancel or reschedule online up to {{hours}} hours before the appointment.",
+      "policyZero": "You can cancel or reschedule online until the appointment starts.",
+      "blocked": {
+        "past": "This appointment has already started.",
+        "tooLate": "The change deadline has passed. Please call the salon.",
+        "status": "This appointment can no longer be changed online."
+      },
+      "reschedule": "Reschedule",
+      "rescheduleTitle": "Choose a new date and time",
+      "confirmReschedule": "Move to {{date}} at {{time}}",
+      "rescheduled": "Your appointment has been moved. The salon will confirm the new time.",
+      "cancel": "Cancel appointment",
+      "cancelTitle": "Cancel this appointment?",
+      "cancelReason": "Reason (optional)",
+      "cancelConfirm": "Yes, cancel it",
+      "cancelKeep": "Keep my appointment",
+      "cancelled": "Your appointment is cancelled.",
+      "depositRefundable": "Your deposit of {{amount}} will be refunded by the salon.",
+      "depositKept": "Late cancellation: the deposit of {{amount}} is kept by the salon.",
+      "deposit": {
+        "none": "",
+        "pending": "Deposit of {{amount}} to be paid",
+        "paid": "Deposit of {{amount}} paid",
+        "refunded": "Deposit refunded",
+        "failed": "Deposit payment failed"
+      },
+      "bookAgain": "Book a new appointment",
+      "callSalon": "Call the salon"
     }
+  },
+  "waitlist": {
+    "title": "Waitlist",
+    "subtitle": "Clients who wanted a day with no free slot. Call them back when a slot opens up.",
+    "empty": "Nobody is waiting right now.",
+    "showClosed": "Show booked and cancelled",
+    "hideClosed": "Hide booked and cancelled",
+    "preferredDate": "Wanted date",
+    "anyStylist": "Any stylist",
+    "requested": "Requested on {{date}}",
+    "status": {
+      "waiting": "Waiting",
+      "contacted": "Contacted",
+      "booked": "Booked",
+      "cancelled": "Cancelled"
+    },
+    "actions": {
+      "contacted": "Mark as contacted",
+      "reopen": "Back to waiting",
+      "booked": "Mark as booked",
+      "cancel": "Cancel request",
+      "book": "Book an appointment",
+      "delete": "Delete"
+    },
+    "bookingIdPrompt": "Appointment number created for this client",
+    "bookingLink": "Appointment #{{id}}",
+    "statusUpdated": "Waitlist entry updated",
+    "deleted": "Waitlist entry deleted",
+    "deleteConfirm": "Delete this waitlist request?",
+    "loadError": "Could not load the waitlist",
+    "notes": "Notes",
+    "count": "{{count}} waiting"
   }
 }

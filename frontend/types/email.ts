@@ -8,6 +8,12 @@ export type EmailTemplateId =
     | "appointment-reminder"
     | "service-complete"
     | "invoice"
+    | "booking-received"
+    | "booking-confirmed"
+    | "booking-cancelled"
+    | "booking-rescheduled"
+    | "booking-new-salon"
+    | "waitlist-received"
     | "test";
 
 export type EmailLocale = "en" | "fr" | "es";
@@ -53,6 +59,12 @@ export const EmailSendRequestSchema = z.object({
         "appointment-reminder",
         "service-complete",
         "invoice",
+        "booking-received",
+        "booking-confirmed",
+        "booking-cancelled",
+        "booking-rescheduled",
+        "booking-new-salon",
+        "waitlist-received",
         "test",
     ]),
     locale: z.enum(["en", "fr", "es"]).default("en"),

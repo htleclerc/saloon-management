@@ -5,7 +5,7 @@ import Link from "next/link";
 import MainLayout from "@/components/layout/MainLayout";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
-import { Calendar, Clock, User, Plus, Search, Eye, Edit, Trash2, Check, AlertCircle, ChevronLeft, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown, Download, FileText, CheckSquare, Square, X, CreditCard } from "lucide-react";
+import { Calendar, Clock, User, Plus, Search, Eye, Edit, Trash2, Check, AlertCircle, ChevronLeft, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown, Download, FileText, CheckSquare, Square, X, CreditCard, ListPlus } from "lucide-react";
 import { requestDepositCheckout } from "@/lib/payment/depositClient";
 import { useDataMode } from "@/context/DataModeProvider";
 import { exportToCSV, exportToPDF, sortData, SortConfig, SortDirection, getNextSortDirection, ExportColumn } from "@/lib/export";
@@ -470,7 +470,15 @@ export default function AppointmentsPage() {
                         <p className="text-gray-500 mt-1">{t("appointments.subtitle")}</p>
                     </div>
                     {(canAddServices() || isClient) && canModify && (
-                        <div className="w-full md:w-auto flex justify-end">
+                        <div className="w-full md:w-auto flex justify-end gap-3">
+                            {!isClient && (
+                                <Link href="/appointments/waitlist">
+                                    <Button variant="outline" size="md" className="rounded-2xl h-14 w-14 md:h-12 md:w-auto md:px-5 flex items-center justify-center p-0" data-testid="waitlist-link">
+                                        <ListPlus className="w-6 h-6" />
+                                        <span className="hidden md:inline ml-2 font-bold">{t("appointments.waitlist")}</span>
+                                    </Button>
+                                </Link>
+                            )}
                             <Link href="/appointments/book">
                                 <Button variant="primary" size="md" className="rounded-2xl h-14 w-14 md:h-12 md:w-auto md:px-6 flex items-center justify-center p-0 md:p-auto shadow-xl shadow-[color:var(--color-primary)]/20 active:scale-95 transition-all">
                                     <Plus className="w-8 h-8 md:w-6 md:h-6" />

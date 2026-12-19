@@ -913,7 +913,8 @@
       "none": "Ninguna estilista asignada (cualquiera)",
       "updated": "Equipo actualizado",
       "busyHint": "No se puede añadir una estilista ya reservada en ese horario."
-    }
+    },
+    "waitlist": "Lista de espera"
   },
   "booking": {
     "title": "Reservar Cita",
@@ -1724,7 +1725,9 @@
         "terms": "Condiciones a aceptar",
         "termsDesc": "Cada condición se muestra como una casilla obligatoria al final de la reserva (preparación del cabello, cargos, ubicación...).",
         "noTerms": "Aún no hay condiciones.",
-        "termPlaceholder": "ej. Mi cabello estará lavado y secado antes de la cita"
+        "termPlaceholder": "ej. Mi cabello estará lavado y secado antes de la cita",
+        "cancellationHours": "Plazo de cancelación en línea (horas)",
+        "cancellationHoursHint": "Las clientas pueden cancelar o mover desde el enlace recibido por correo hasta este número de horas antes de la cita. 0 = hasta el inicio de la cita."
       },
       "teamAccess": {
         "title": "Acceso del equipo",
@@ -2512,7 +2515,94 @@
       "depositCancelledHint": "Tu reserva está guardada pero no se confirmará hasta pagar el depósito. Contacta al salón para pagarlo.",
       "depositDemo": "Modo demo: el depósito de {{amount}} es simulado.",
       "depositLater": "Se requiere un depósito de {{amount}}; el salón te contactará para cobrarlo.",
-      "bookAnother": "Reservar otra cita"
+      "bookAnother": "Reservar otra cita",
+      "manageHint": "Guarda este enlace para cambiar o cancelar tu cita:",
+      "manageLink": "Gestionar mi cita",
+      "emailSent": "Se envió una confirmación a {{email}}."
+    },
+    "waitlist": {
+      "title": "Unirse a la lista de espera",
+      "hint": "¿No hay hueco ese día? Deja tus datos y el salón te llamará si se libera uno.",
+      "join": "Unirse a la lista de espera",
+      "submit": "Enviar mi solicitud",
+      "cancel": "Cancelar",
+      "done": "Estás en la lista de espera para el {{date}}. El salón te contactará si se libera un hueco.",
+      "alreadyDone": "Solicitud enviada"
+    },
+    "manage": {
+      "title": "Tu cita",
+      "notFound": "Este enlace no es válido o la cita ya no existe.",
+      "status": {
+        "Created": "Recibida",
+        "Pending": "Esperando confirmación del salón",
+        "PendingApproval": "Esperando aprobación del salón",
+        "Confirmed": "Confirmada",
+        "Rescheduled": "Movida, esperando confirmación del salón",
+        "Started": "En curso",
+        "Finished": "Terminada",
+        "Closed": "Cerrada",
+        "Cancelled": "Cancelada"
+      },
+      "policy": "Puedes cancelar o mover en línea hasta {{hours}} horas antes de la cita.",
+      "policyZero": "Puedes cancelar o mover en línea hasta el inicio de la cita.",
+      "blocked": {
+        "past": "Esta cita ya ha comenzado.",
+        "tooLate": "El plazo para cambios ha pasado. Por favor, llama al salón.",
+        "status": "Esta cita ya no se puede modificar en línea."
+      },
+      "reschedule": "Mover",
+      "rescheduleTitle": "Elige una nueva fecha y hora",
+      "confirmReschedule": "Mover al {{date}} a las {{time}}",
+      "rescheduled": "Tu cita se ha movido. El salón confirmará el nuevo horario.",
+      "cancel": "Cancelar la cita",
+      "cancelTitle": "¿Cancelar esta cita?",
+      "cancelReason": "Motivo (opcional)",
+      "cancelConfirm": "Sí, cancelarla",
+      "cancelKeep": "Mantener mi cita",
+      "cancelled": "Tu cita está cancelada.",
+      "depositRefundable": "El salón te reembolsará tu depósito de {{amount}}.",
+      "depositKept": "Cancelación tardía: el salón retiene el depósito de {{amount}}.",
+      "deposit": {
+        "none": "",
+        "pending": "Depósito de {{amount}} por pagar",
+        "paid": "Depósito de {{amount}} pagado",
+        "refunded": "Depósito reembolsado",
+        "failed": "Pago del depósito fallido"
+      },
+      "bookAgain": "Reservar una nueva cita",
+      "callSalon": "Llamar al salón"
     }
+  },
+  "waitlist": {
+    "title": "Lista de espera",
+    "subtitle": "Clientas que querían un día sin huecos libres. Llámalas cuando se libere un hueco.",
+    "empty": "Nadie está esperando ahora mismo.",
+    "showClosed": "Mostrar reservadas y canceladas",
+    "hideClosed": "Ocultar reservadas y canceladas",
+    "preferredDate": "Fecha deseada",
+    "anyStylist": "Cualquier estilista",
+    "requested": "Solicitud del {{date}}",
+    "status": {
+      "waiting": "En espera",
+      "contacted": "Contactada",
+      "booked": "Reservada",
+      "cancelled": "Cancelada"
+    },
+    "actions": {
+      "contacted": "Marcar contactada",
+      "reopen": "Volver a espera",
+      "booked": "Marcar reservada",
+      "cancel": "Cancelar solicitud",
+      "book": "Reservar una cita",
+      "delete": "Eliminar"
+    },
+    "bookingIdPrompt": "Número de la cita creada para esta clienta",
+    "bookingLink": "Cita #{{id}}",
+    "statusUpdated": "Entrada de lista de espera actualizada",
+    "deleted": "Entrada de lista de espera eliminada",
+    "deleteConfirm": "¿Eliminar esta solicitud de lista de espera?",
+    "loadError": "No se pudo cargar la lista de espera",
+    "notes": "Notas",
+    "count": "{{count}} en espera"
   }
 }
