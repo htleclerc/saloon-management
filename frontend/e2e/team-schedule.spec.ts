@@ -67,3 +67,63 @@ test.describe('My schedule (stylist)', () => {
         await expect(blocks.first()).toContainText('Marie Dubois');
     });
 });
+
+test.describe('Working hours and time off', () => {
+    test('a manager saves a stylist week, records a time off and sees it on the grid', async ({ page }) => {
+        await loginAsDemo(page, 'owner');
+        await page.goto('/team/schedules');
+        await expect(page.getByTestId('week-grid')).toBeVisible();
+
+        // Working hours: Monday off for the first stylist
+        await page.getByTestId('open-hours').click();
+        await expect(page.getByTestId('working-hours-modal')).toBeVisible();
+        await page.getByTestId('hours-active-Mon').uncheck();
+        await page.getByTestId('hours-save').click();
+        await expect(page.getByTestId('working-hours-modal')).toHaveCount(0);
+        const firstRow = page.getByTestId('week-row').first();
+        await expect(firstRow.locator('td').nth(1)).toContainText(/off|repos|libre/i);
+
+        // Time off for the second stylist on the selected day
+        const selected = await page.locator('input[type="date"]').first().inputValue();
+        await page.getByTestId('open-time-off').click();
+        await expect(page.getByTestId('time-off-form')).toBeVisible();
+        await page.getByTestId('time-off-worker').selectOption({ index: 1 });
+        await page.getByTestId('time-off-start').fill(selected);
+        await page.getByTestId('time-off-end').fill(selected);
+        await page.getByTestId('time-off-reason').fill('Holiday');
+        await page.getByTestId('time-off-submit').click();
+        await expect(page.getByTestId('time-off-form')).toHaveCount(0);
+
+        await expect(page.getByTestId('time-off-item')).toHaveCount(1);
+        await expect(page.getByTestId('time-off-item').first()).toHaveAttribute('data-status', 'approved');
+        await expect(page.getByTestId('cell-time-off')).toHaveCount(1);
+
+        // Delete it again
+        await page.getByTestId('time-off-delete').click();
+        await page.getByRole('button', { name: /^(delete|supprimer|eliminar)$/i }).last().click();
+        await expect(page.getByTestId('time-off-item')).toHaveCount(0);
+    });
+
+    test('a stylist requests days off and the manager approves them', async ({ page }) => {
+        await loginAsDemo(page, 'worker');
+        await page.goto('/team/my-schedule');
+        await expect(page.getByTestId('my-schedule-page')).toBeVisible();
+
+        await page.getByTestId('open-request').click();
+        await page.getByTestId('time-off-start').fill('2027-03-01');
+        await page.getByTestId('time-off-end').fill('2027-03-03');
+        await page.getByTestId('time-off-reason').fill('Family trip');
+        await page.getByTestId('time-off-submit').click();
+        await expect(page.getByTestId('time-off-form')).toHaveCount(0);
+        await expect(page.getByTestId('time-off-item').first()).toHaveAttribute('data-status', 'pending');
+
+        // Same browser storage: the manager now sees and approves the request
+        await loginAsDemo(page, 'owner');
+        await page.goto('/team/schedules');
+        const item = page.getByTestId('time-off-item').filter({ hasText: 'Family trip' });
+        await expect(item).toHaveCount(1);
+        await item.getByTestId('time-off-approve').click();
+        await expect(item).toHaveAttribute('data-status', 'approved');
+    });
+});
+

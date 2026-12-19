@@ -10,7 +10,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BookingStatus, DepositStatus, DepositType, OpeningHours } from '@/types';
 import { calculateBookingTotals, calculateDeposit, buildAddonSnapshots } from '@/lib/domain/rules/pricingRules';
-import { computeAvailability, pickLeastBusyWorker, toMinutes, toTimeString, type AvailabilityBooking, type AvailabilitySlot } from '@/lib/domain/rules/availabilityRules';
+import { computeAvailability, pickLeastBusyWorker, toMinutes, toTimeString, type AvailabilityBooking, type AvailabilitySlot, type WorkerDayWindow } from '@/lib/domain/rules/availabilityRules';
+import { workerHoursOn } from '@/lib/domain/rules/scheduleRules';
+import type { WeeklySchedule, WorkerTimeOff } from '@/types';
 import type { PublicBookingRequest, PublicRescheduleRequest, PublicWaitlistRequest } from '@/lib/validators/publicBooking.schemas';
 import { decideSelfService, depositOutcomeOnCancel, statusAfterClientReschedule, type DepositOutcome, type SelfServiceDenial } from '@/lib/domain/rules/publicBookingRules';
 
@@ -197,12 +199,40 @@ async function loadDayBookings(admin: Admin, salonId: number, date: string): Pro
     }));
 }
 
+/**
+ * Working window of each stylist on a date: approved time off, then the stylist's own
+ * weekly schedule, then the salon opening hours. Never throws (falls back to full hours).
+ */
+async function loadWorkerHours(admin: Admin, payload: PublicSalonPayload, date: string): Promise<Record<number, WorkerDayWindow>> {
+    const ids = payload.workers.map(w => w.id);
+    if (ids.length === 0) return {};
+    try {
+        const [{ data: workers }, { data: timeOffs }] = await Promise.all([
+            admin.from('workers').select('id, weekly_schedule').in('id', ids),
+            admin.from('worker_time_off').select('id, worker_id, start_date, end_date, status, reason').eq('salon_id', payload.salon.id).eq('status', 'approved').lte('start_date', date).gte('end_date', date),
+        ]);
+        const offs: WorkerTimeOff[] = (timeOffs || []).map((t: { id: number; worker_id: number; start_date: string; end_date: string; status: string; reason: string | null }) => ({
+            id: t.id, salonId: payload.salon.id, workerId: t.worker_id, startDate: t.start_date, endDate: t.end_date, status: 'approved', reason: t.reason ?? undefined,
+            createdAt: new Date(), updatedAt: new Date(), createdBy: 'SYSTEM', updatedBy: 'SYSTEM',
+        }));
+        const result: Record<number, WorkerDayWindow> = {};
+        for (const w of (workers || []) as { id: number; weekly_schedule: WeeklySchedule | null }[]) {
+            const hours = workerHoursOn({ id: w.id, weeklySchedule: w.weekly_schedule ?? undefined }, date, payload.settings.openingHours, offs);
+            result[w.id] = { active: hours.active, start: hours.start, end: hours.end };
+        }
+        return result;
+    } catch (error) {
+        console.warn('Public booking: could not load stylist hours, using salon hours', error);
+        return {};
+    }
+}
+
 export async function getPublicAvailability(
     admin: Admin,
     payload: PublicSalonPayload,
     query: { date: string; duration: number; workerId?: number; now?: Date }
 ): Promise<AvailabilitySlot[]> {
-    const bookings = await loadDayBookings(admin, payload.salon.id, query.date);
+    const [bookings, workerHours] = await Promise.all([loadDayBookings(admin, payload.salon.id, query.date), loadWorkerHours(admin, payload, query.date)]);
     return computeAvailability({
         date: query.date,
         openingHours: payload.settings.openingHours,
@@ -212,6 +242,7 @@ export async function getPublicAvailability(
         workerIds: payload.workers.map(w => w.id),
         requestedWorkerId: query.workerId,
         now: query.now ?? new Date(),
+        workerHours,
     });
 }
 
@@ -282,7 +313,7 @@ export async function createPublicBooking(
     const depositAmount = calculateDeposit(totals.totalPrice, settings);
 
     // Slot must still be free
-    const dayBookings = await loadDayBookings(admin, salon.id, input.date);
+    const [dayBookings, workerHours] = await Promise.all([loadDayBookings(admin, salon.id, input.date), loadWorkerHours(admin, payload, input.date)]);
     const slots = computeAvailability({
         date: input.date,
         openingHours: settings.openingHours,
@@ -292,6 +323,7 @@ export async function createPublicBooking(
         workerIds: payload.workers.map(w => w.id),
         requestedWorkerId: input.workerId,
         now,
+        workerHours,
     });
     const slot = slots.find(s => s.time === input.time);
     if (!slot || !slot.available) throw new PublicBookingError('This time slot is no longer available', 409);
@@ -530,7 +562,8 @@ export async function reschedulePublicBooking(
     const requestedWorkerId = primary?.worker_id;
 
     // The booking itself must not block its own new slot
-    const dayBookings = (await loadDayBookings(admin, payload.salon.id, input.date)).filter(b => b.id !== row.id);
+    const [allDayBookings, workerHours] = await Promise.all([loadDayBookings(admin, payload.salon.id, input.date), loadWorkerHours(admin, payload, input.date)]);
+    const dayBookings = allDayBookings.filter(b => b.id !== row.id);
     const slots = computeAvailability({
         date: input.date,
         openingHours: settings.openingHours,
@@ -540,6 +573,7 @@ export async function reschedulePublicBooking(
         workerIds: payload.workers.map(w => w.id),
         requestedWorkerId,
         now,
+        workerHours,
     });
     const slot = slots.find(s => s.time === input.time);
     if (!slot || !slot.available) throw new PublicBookingError('This time slot is no longer available', 409);

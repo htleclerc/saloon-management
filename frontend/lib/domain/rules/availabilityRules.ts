@@ -35,6 +35,17 @@ export interface AvailabilityInput {
     minLeadMinutes?: number;
     /** Latest start time allowed (HH:mm), e.g. "17:30" (optional) */
     lastStartTime?: string;
+    /**
+     * Working hours of each stylist that day (optional). A stylist missing from the
+     * map works the whole opening hours; `active: false` means off (time off, rest day).
+     */
+    workerHours?: Record<number, WorkerDayWindow>;
+}
+
+export interface WorkerDayWindow {
+    active: boolean;
+    start: string; // HH:mm
+    end: string;   // HH:mm
 }
 
 export interface AvailabilitySlot {
@@ -82,7 +93,18 @@ export const computeAvailability = (input: AvailabilityInput): AvailabilitySlot[
 
     const lastStart = input.lastStartTime ? Math.min(close, toMinutes(input.lastStartTime)) : close;
     const activeBookings = input.bookings.filter(b => !INACTIVE_STATUSES.includes(b.status));
-    const capacity = Math.max(1, input.workerIds.length);
+
+    // Stylists off that day do not count in the capacity; the others may have a shorter window
+    const windows = input.workerHours || {};
+    const isOff = (id: number) => windows[id] !== undefined && !windows[id].active;
+    const workingIds = input.workerIds.filter(id => !isOff(id));
+    const outsideWindow = (id: number, start: number, end: number): boolean => {
+        const w = windows[id];
+        if (!w || !w.active) return false;
+        return start < toMinutes(w.start) || end > toMinutes(w.end);
+    };
+    const capacity = Math.max(1, workingIds.length);
+    if (input.workerIds.length > 0 && workingIds.length === 0) return [];
 
     // Slots in the past (today) are hidden
     let minStart = -1;
@@ -110,11 +132,14 @@ export const computeAvailability = (input: AvailabilityInput): AvailabilitySlot[
             b.workerIds.forEach(id => busyWorkers.add(id));
         }
 
-        const freeWorkerIds = input.workerIds.filter(id => !busyWorkers.has(id));
+        for (const id of workingIds) {
+            if (outsideWindow(id, start, end)) busyWorkers.add(id);
+        }
+        const freeWorkerIds = workingIds.filter(id => !busyWorkers.has(id));
         const used = busyWorkers.size + poolBookings;
         let available: boolean;
         if (input.requestedWorkerId !== undefined) {
-            available = !busyWorkers.has(input.requestedWorkerId) && used < capacity;
+            available = !isOff(input.requestedWorkerId) && !busyWorkers.has(input.requestedWorkerId) && used < capacity;
         } else if (input.workerIds.length === 0) {
             available = poolBookings === 0;
         } else {

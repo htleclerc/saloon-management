@@ -90,4 +90,32 @@ describe('availabilityRules', () => {
         expect(pickLeastBusyWorker([1, 2], bookings)).toBe(2);
         expect(pickLeastBusyWorker([], bookings)).toBeUndefined();
     });
+
+    describe('stylist working hours and time off', () => {
+        it('ignores a stylist who is off and frees the day when nobody works', () => {
+            const slots = computeAvailability({ date: MONDAY, openingHours: hours, slotInterval: 60, duration: 60, bookings: [], workerIds: [1, 2], workerHours: { 1: { active: false, start: '09:00', end: '18:00' } } });
+            expect(slots.every(s => s.freeWorkerIds.length === 1 && s.freeWorkerIds[0] === 2)).toBe(true);
+            // Capacity follows the stylists actually working: one booking (any stylist) fills the hour
+            const withBooking = computeAvailability({ date: MONDAY, openingHours: hours, slotInterval: 60, duration: 60, bookings: [{ time: '10:00', duration: 60, workerIds: [], status: 'Confirmed' }], workerIds: [1, 2], workerHours: { 1: { active: false, start: '09:00', end: '18:00' } } });
+            expect(withBooking.find(s => s.time === '10:00')?.available).toBe(false);
+            expect(computeAvailability({ date: MONDAY, openingHours: hours, slotInterval: 60, duration: 60, bookings: [], workerIds: [1], workerHours: { 1: { active: false, start: '09:00', end: '18:00' } } })).toEqual([]);
+        });
+
+        it('only proposes a stylist inside their own window', () => {
+            const slots = computeAvailability({ date: MONDAY, openingHours: hours, slotInterval: 60, duration: 120, bookings: [], workerIds: [1, 2], workerHours: { 1: { active: true, start: '12:00', end: '16:00' } } });
+            const at = (time: string) => slots.find(s => s.time === time)!;
+            expect(at('09:00').freeWorkerIds).toEqual([2]);
+            expect(at('12:00').freeWorkerIds).toEqual([1, 2]);
+            expect(at('14:00').freeWorkerIds).toEqual([1, 2]);
+            expect(at('15:00').freeWorkerIds).toEqual([2]); // 15:00-17:00 ends after 16:00
+        });
+
+        it('refuses a requested stylist who is off or outside their hours', () => {
+            const off = computeAvailability({ date: MONDAY, openingHours: hours, slotInterval: 60, duration: 60, bookings: [], workerIds: [1, 2], requestedWorkerId: 1, workerHours: { 1: { active: false, start: '09:00', end: '18:00' } } });
+            expect(off.every(s => !s.available)).toBe(true);
+            const partial = computeAvailability({ date: MONDAY, openingHours: hours, slotInterval: 60, duration: 60, bookings: [], workerIds: [1, 2], requestedWorkerId: 1, workerHours: { 1: { active: true, start: '12:00', end: '16:00' } } });
+            expect(partial.find(s => s.time === '09:00')?.available).toBe(false);
+            expect(partial.find(s => s.time === '13:00')?.available).toBe(true);
+        });
+    });
 });

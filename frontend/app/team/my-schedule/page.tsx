@@ -1,18 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, Scissors, UserX } from "lucide-react";
+import { CalendarDays, CalendarOff, ChevronLeft, ChevronRight, Clock, Scissors, UserX } from "lucide-react";
 import MainLayout from "@/components/layout/MainLayout";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import StatCard from "@/components/ui/StatCard";
 import ScheduleBlockCard from "@/components/schedule/ScheduleBlockCard";
+import TimeOffForm, { type TimeOffFormValues } from "@/components/schedule/TimeOffForm";
+import TimeOffList from "@/components/schedule/TimeOffList";
+import { useToast } from "@/context/ToastProvider";
 import { useTranslation } from "@/i18n";
 import { useAuth } from "@/context/AuthProvider";
-import { scheduleService, workerService } from "@/lib/services";
+import { scheduleService, workerService, timeOffService } from "@/lib/services";
 import type { WorkerWeekSchedule } from "@/lib/services/ScheduleService";
 import { addDays, toIsoDate, weekDayKeyOf, weekStartOf } from "@/lib/domain/rules/scheduleRules";
-import type { SalonWorker } from "@/types";
+import type { SalonWorker, WorkerTimeOff } from "@/types";
 
 const parseIso = (date: string): Date => {
     const [y, m, d] = date.split("-").map(Number);
@@ -36,6 +39,9 @@ export default function MySchedulePage() {
     const [selectedDate, setSelectedDate] = useState<string>(() => toIsoDate(new Date()));
     const [week, setWeek] = useState<WorkerWeekSchedule | null>(null);
     const [loading, setLoading] = useState(false);
+    const [timeOffs, setTimeOffs] = useState<WorkerTimeOff[]>([]);
+    const [showRequest, setShowRequest] = useState(false);
+    const { showToast } = useToast();
 
     const weekStart = weekStartOf(selectedDate);
     const today = toIsoDate(new Date());
@@ -73,6 +79,18 @@ export default function MySchedulePage() {
 
     useEffect(() => { loadWeek(); }, [loadWeek]);
 
+    const loadTimeOffs = useCallback(async () => {
+        if (!salonId || !worker) return;
+        setTimeOffs(await timeOffService.getAll(salonId, { workerId: worker.id, from: today }));
+    }, [salonId, worker, today]);
+    useEffect(() => { loadTimeOffs(); }, [loadTimeOffs]);
+
+    const handleRequest = async (values: TimeOffFormValues) => {
+        await timeOffService.create({ salonId, workerId: values.workerId, startDate: values.startDate, endDate: values.endDate, reason: values.reason || undefined }, { asRequest: true });
+        showToast(t("common.success"), t("team.schedule.requestSent"), "success");
+        loadTimeOffs();
+    };
+
     const nameOf = (id: number) => colleagues.find(w => w.id === id)?.name || `#${id}`;
     const weekRange = `${parseIso(weekStart).toLocaleDateString(language, { month: "long", day: "numeric" })} – ${parseIso(addDays(weekStart, 6)).toLocaleDateString(language, { month: "long", day: "numeric", year: "numeric" })}`;
     const workingDays = week ? week.days.filter(d => d.hours.active).length : 0;
@@ -85,7 +103,13 @@ export default function MySchedulePage() {
                         <h1 className="text-2xl md:text-3xl font-bold text-gray-900">{t("team.schedule.mySchedule")}</h1>
                         <p className="text-gray-500 text-sm md:text-base mt-1">{t("team.schedule.myScheduleDesc")}</p>
                     </div>
-                    <div className="flex gap-2 items-center">
+                    <div className="flex gap-2 items-center flex-wrap">
+                        {worker && (
+                            <Button variant="primary" size="sm" onClick={() => setShowRequest(true)} data-testid="open-request">
+                                <CalendarOff className="w-4 h-4" />
+                                {t("team.schedule.requestTimeOff")}
+                            </Button>
+                        )}
                         <Button variant="outline" size="sm" onClick={() => setSelectedDate(addDays(weekStart, -7))} aria-label={t("team.schedule.prevWeek")} data-testid="prev-week">
                             <ChevronLeft className="w-4 h-4" />
                         </Button>
@@ -138,8 +162,8 @@ export default function MySchedulePage() {
                                                 <div className="flex items-center justify-between">
                                                     <div>
                                                         <div className="text-sm font-semibold text-gray-900">{t("common.days." + weekDayKeyOf(day.date))} {day.date.slice(8, 10)}/{day.date.slice(5, 7)}</div>
-                                                        <div className="text-[11px] text-gray-500">
-                                                            {day.hours.active ? `${day.hours.start} - ${day.hours.end}` : t("team.schedule.off")}
+                                                        <div className={`text-[11px] ${day.hours.timeOff ? "text-[var(--color-warning)] font-semibold" : "text-gray-500"}`}>
+                                                            {day.hours.active ? `${day.hours.start} - ${day.hours.end}` : day.hours.timeOff ? t("team.schedule.timeOff") : t("team.schedule.off")}
                                                         </div>
                                                     </div>
                                                     {day.blocks.length > 0 && (
@@ -166,6 +190,31 @@ export default function MySchedulePage() {
                                 </div>
                             )}
                         </Card>
+
+                        <Card>
+                            <div className="flex items-center gap-3 mb-2">
+                                <div className="w-10 h-10 bg-gradient-to-br from-[var(--color-warning)] to-[var(--color-warning)] opacity-90 rounded-lg flex items-center justify-center">
+                                    <CalendarOff className="w-5 h-5 text-white" />
+                                </div>
+                                <div>
+                                    <h3 className="font-semibold text-gray-900">{t("team.schedule.myTimeOff")}</h3>
+                                    <p className="text-xs text-gray-500">{t("team.schedule.myTimeOffHint")}</p>
+                                </div>
+                            </div>
+                            <TimeOffList entries={timeOffs} emptyLabel={t("team.schedule.noTimeOff")} />
+                        </Card>
+
+                        {showRequest && (
+                            <TimeOffForm
+                                workers={[worker]}
+                                defaultDate={today}
+                                title={t("team.schedule.requestTimeOff")}
+                                hint={t("team.schedule.requestTimeOffHint")}
+                                submitLabel={t("team.schedule.sendRequest")}
+                                onClose={() => setShowRequest(false)}
+                                onSubmit={handleRequest}
+                            />
+                        )}
                     </>
                 )}
             </div>

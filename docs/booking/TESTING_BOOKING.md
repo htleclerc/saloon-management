@@ -116,6 +116,8 @@ Ce que le test vérifie : sélection d'une prestation, ajout d'un extra, choix d
 - Manager / owner : **Équipe → Plannings**. La grille semaine affiche, par styliste et par jour, le nombre de rendez-vous, les heures réservées / libres et une jauge de charge ; « Off » quand la styliste ne travaille pas (son `weeklySchedule`, sinon les horaires d'ouverture du salon). Cliquer un jour met à jour la timeline du dessous, où chaque rendez-vous est un bloc coloré par statut, cliquable vers le détail du rendez-vous. Flèches pour changer de semaine.
 - Styliste (rôle `worker`) : entrée **Mon planning** dans le menu. Semaine en 7 cartes avec horaires, rendez-vous (avec « Renfort » quand elle n'est pas la styliste réservée et le nom des collègues sur une prestation partagée) et totaux. Si le compte n'est pas relié à une fiche styliste (lien `users` ↔ `workers.user_id`, sinon même e-mail), un message l'explique.
 - Notification : depuis le détail d'un rendez-vous, ajouter une seconde styliste reliée à un compte crée une notification in-app « Nouveau rendez-vous attribué » pour elle (cloche en haut à droite).
+- Horaires de travail : bouton **Horaires de travail** sur la page Plannings. Choisir la styliste (ou cocher « Appliquer à toutes »), activer / désactiver chaque jour et saisir les heures. Enregistré dans `workers.weekly_schedule` ; le planning et la réservation en ligne en tiennent compte (une styliste hors de ses heures n'est plus proposée sur le créneau).
+- Congés : bouton **Ajouter un congé** (manager, approuvé immédiatement) ou **Demander un congé** depuis « Mon planning » (styliste, en attente). La carte « Congés et demandes » de la page Plannings liste les demandes en attente et les congés à venir, avec approuver / refuser / supprimer ; la styliste reçoit une notification à la décision. Un congé approuvé affiche « Congé » dans la grille et retire la styliste des disponibilités publiques ce jour-là. Un chevauchement avec un congé existant est refusé.
 - E2E : `e2e/team-schedule.spec.ts` (mode `demo-local`, données de démo du jour).
 
 ---
@@ -128,6 +130,7 @@ supabase/migrations/20261017_service_addons.sql
 supabase/migrations/20261018_booking_deposit.sql
 supabase/migrations/20261019_booking_team.sql
 supabase/migrations/20261020_public_booking_manage_waitlist.sql
+supabase/migrations/20261021_worker_time_off.sql
 ```
 Les seeds `seed_v2.sql` créent le salon `demo-salon` (slug utilisable sur la page publique).
 

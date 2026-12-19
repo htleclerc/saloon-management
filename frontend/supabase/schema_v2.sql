@@ -341,6 +341,23 @@ CREATE TABLE booking_waitlist (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Stylist time off (approved entries remove the stylist from the planning and online availability)
+CREATE TABLE worker_time_off (
+    id BIGSERIAL PRIMARY KEY,
+    salon_id BIGINT NOT NULL REFERENCES salons(id) ON DELETE CASCADE,
+    worker_id BIGINT NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    reason TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'approved' CHECK (status IN ('pending', 'approved', 'rejected')),
+    decision_note TEXT,
+    created_by VARCHAR(100),
+    updated_by VARCHAR(100),
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
+    CONSTRAINT worker_time_off_dates CHECK (end_date >= start_date)
+);
+
 -- Financials
 CREATE TABLE incomes (
     id BIGSERIAL PRIMARY KEY,

@@ -32,6 +32,7 @@ describe('ScheduleService', () => {
             // The local provider ignores filters: return everything
             getBookings: vi.fn().mockResolvedValue({ data: bookings, total: bookings.length, page: 1, perPage: 1000, totalPages: 1 }),
             getSalonSettings: vi.fn().mockResolvedValue({ openingHours: [{ day: 'Monday', isOpen: true, openTime: '09:00', closeTime: '18:00' }] }),
+            getWorkerTimeOffs: vi.fn().mockResolvedValue([{ id: 5, salonId: 1, workerId: 2, startDate: '2026-10-20', endDate: '2026-10-21', reason: 'Holiday', status: 'approved' }]),
         };
         (DataProviderFactory.create as ReturnType<typeof vi.fn>).mockReturnValue(mockProvider);
         service = new ScheduleService();
@@ -57,6 +58,11 @@ describe('ScheduleService', () => {
         expect(week.workers.map(w => w.id)).toEqual([1, 2]);
         expect(week.byWorker[2]['2026-10-19'].blocks).toHaveLength(1);
         expect(week.byWorker[2]['2026-10-21'].blocks).toHaveLength(0);
+        // Kevine is on approved time off on the 20th and 21st
+        expect(week.byWorker[2]['2026-10-20'].hours.active).toBe(false);
+        expect(week.byWorker[2]['2026-10-20'].hours.timeOff?.reason).toBe('Holiday');
+        expect(week.byWorker[2]['2026-10-22'].hours.active).toBe(true);
+        expect(mockProvider.getWorkerTimeOffs).toHaveBeenCalledWith(1, { from: '2026-10-19', to: '2026-10-25', status: 'approved' });
         expect(week.byWorker[2]['2026-10-25'].blocks).toHaveLength(0);
         expect(mockProvider.getBookings).toHaveBeenCalledWith(1, expect.objectContaining({ startDate: '2026-10-19', endDate: '2026-10-25' }), expect.anything());
     });

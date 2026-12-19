@@ -6,7 +6,8 @@
  * schedule page (manager) and "my schedule" (stylist).
  */
 
-import type { Booking, BookingStatus, OpeningHours, SalonWorker, ScheduleDay } from '@/types';
+import type { Booking, BookingStatus, OpeningHours, SalonWorker, ScheduleDay, WorkerTimeOff } from '@/types';
+import { timeOffOn } from './timeOffRules';
 import { toMinutes, toTimeString, weekdayOf } from './availabilityRules';
 
 /** Keys used by SalonWorker.weeklySchedule ("Mon" ... "Sun"), indexed from Monday */
@@ -36,6 +37,8 @@ export interface WorkerDayHours {
     active: boolean;
     start: string;
     end: string;
+    /** Set when the stylist is off because of an approved time off */
+    timeOff?: Pick<WorkerTimeOff, 'id' | 'startDate' | 'endDate' | 'reason'>;
 }
 
 export interface WorkerDaySchedule {
@@ -105,10 +108,25 @@ export const weekDayKeyOf = (date: string): WeekDayKey => {
 // ------------------------------------------------------------
 
 /**
- * Working hours of a stylist on a date: their own weekly schedule when set,
- * else the salon opening hours, else 09:00-18:00 Monday to Saturday.
+ * Working hours of a stylist on a date: off when an approved time off covers the
+ * date; else their own weekly schedule when set, else the salon opening hours,
+ * else 09:00-18:00 Monday to Saturday.
  */
-export const workerHoursOn = (worker: Pick<SalonWorker, 'weeklySchedule'>, date: string, openingHours?: OpeningHours[]): WorkerDayHours => {
+export const workerHoursOn = (
+    worker: Pick<SalonWorker, 'id' | 'weeklySchedule'>,
+    date: string,
+    openingHours?: OpeningHours[],
+    timeOffs?: WorkerTimeOff[]
+): WorkerDayHours => {
+    const off = timeOffs ? timeOffOn(timeOffs, worker.id, date) : undefined;
+    if (off) {
+        const base = baseHoursOn(worker, date, openingHours);
+        return { active: false, start: base.start, end: base.end, timeOff: { id: off.id, startDate: off.startDate, endDate: off.endDate, reason: off.reason } };
+    }
+    return baseHoursOn(worker, date, openingHours);
+};
+
+const baseHoursOn = (worker: Pick<SalonWorker, 'weeklySchedule'>, date: string, openingHours?: OpeningHours[]): WorkerDayHours => {
     const own: ScheduleDay | undefined = worker.weeklySchedule?.[weekDayKeyOf(date)];
     if (own) return { active: !!own.active, start: own.start || '09:00', end: own.end || '18:00' };
 
@@ -166,8 +184,8 @@ const bookedMinutesWithin = (blocks: ScheduleBlock[], hours: WorkerDayHours): nu
     return total;
 };
 
-export const buildWorkerDay = (worker: SalonWorker, date: string, bookings: Booking[], openingHours?: OpeningHours[]): WorkerDaySchedule => {
-    const hours = workerHoursOn(worker, date, openingHours);
+export const buildWorkerDay = (worker: SalonWorker, date: string, bookings: Booking[], openingHours?: OpeningHours[], timeOffs?: WorkerTimeOff[]): WorkerDaySchedule => {
+    const hours = workerHoursOn(worker, date, openingHours, timeOffs);
     const blocks = bookings
         .filter(b => b.date === date && isPlannedBooking(b) && (b.workerIds || []).includes(worker.id))
         .map(b => blockOf(b, worker.id))
@@ -185,8 +203,8 @@ export const buildWorkerDay = (worker: SalonWorker, date: string, bookings: Book
     };
 };
 
-export const buildDaySchedule = (date: string, workers: SalonWorker[], bookings: Booking[], openingHours?: OpeningHours[]): DaySchedule => {
-    const days = workers.map(w => buildWorkerDay(w, date, bookings, openingHours));
+export const buildDaySchedule = (date: string, workers: SalonWorker[], bookings: Booking[], openingHours?: OpeningHours[], timeOffs?: WorkerTimeOff[]): DaySchedule => {
+    const days = workers.map(w => buildWorkerDay(w, date, bookings, openingHours, timeOffs));
     let rangeStart = Number.POSITIVE_INFINITY;
     let rangeEnd = Number.NEGATIVE_INFINITY;
     for (const d of days) {
@@ -209,12 +227,12 @@ export const buildDaySchedule = (date: string, workers: SalonWorker[], bookings:
     return { date, workers: days, rangeStart, rangeEnd };
 };
 
-export const buildWeekSchedule = (weekStart: string, workers: SalonWorker[], bookings: Booking[], openingHours?: OpeningHours[]): WeekSchedule => {
+export const buildWeekSchedule = (weekStart: string, workers: SalonWorker[], bookings: Booking[], openingHours?: OpeningHours[], timeOffs?: WorkerTimeOff[]): WeekSchedule => {
     const days = weekDates(weekStart);
     const byWorker: Record<number, Record<string, WorkerDaySchedule>> = {};
     for (const worker of workers) {
         byWorker[worker.id] = {};
-        for (const date of days) byWorker[worker.id][date] = buildWorkerDay(worker, date, bookings, openingHours);
+        for (const date of days) byWorker[worker.id][date] = buildWorkerDay(worker, date, bookings, openingHours, timeOffs);
     }
     return { weekStart, days, byWorker };
 };

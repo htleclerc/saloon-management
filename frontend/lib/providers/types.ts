@@ -20,6 +20,7 @@ import {
     Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingAddon,
     // Waitlist
     WaitlistEntry, WaitlistEntryCreateData,
+    WorkerTimeOff, WorkerTimeOffCreateData, TimeOffFilters,
     // Incomes
     Income, IncomeWithRelations, IncomeCreateData, IncomeWorkerShare, IncomeFilters,
     // Expenses
@@ -217,6 +218,13 @@ export interface IDataProvider {
     createWaitlistEntry(data: WaitlistEntryCreateData & { createdBy: string; updatedBy: string }): Promise<WaitlistEntry>;
     updateWaitlistEntry(id: number, data: Partial<WaitlistEntry>): Promise<WaitlistEntry>;
     deleteWaitlistEntry(id: number): Promise<void>;
+
+    // Stylist time off
+    getWorkerTimeOffs(salonId: number, filters?: TimeOffFilters): Promise<WorkerTimeOff[]>;
+    getWorkerTimeOff(id: number): Promise<WorkerTimeOff | null>;
+    createWorkerTimeOff(data: WorkerTimeOffCreateData & { createdBy: string; updatedBy: string }): Promise<WorkerTimeOff>;
+    updateWorkerTimeOff(id: number, data: Partial<WorkerTimeOff>): Promise<WorkerTimeOff>;
+    deleteWorkerTimeOff(id: number): Promise<void>;
 
     // ============================================
     // INCOMES

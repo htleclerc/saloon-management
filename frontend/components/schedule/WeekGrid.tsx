@@ -22,6 +22,14 @@ const formatHours = (minutes: number): string => {
 };
 
 function DayCell({ day, t }: { day: WorkerDaySchedule; t: (key: string, params?: Record<string, string | number>) => string }) {
+    if (day.hours.timeOff) {
+        return (
+            <div className="flex flex-col items-center gap-1" title={day.hours.timeOff.reason || ''}>
+                <span className="px-2 py-1 bg-[var(--color-warning-light)] text-[var(--color-warning)] text-xs rounded-full font-medium" data-testid="cell-time-off">{t("team.schedule.timeOff")}</span>
+                {day.blocks.length > 0 && <span className="text-[10px] text-[var(--color-error)] font-semibold">{t("team.schedule.bookingsCount", { count: day.blocks.length })}</span>}
+            </div>
+        );
+    }
     if (!day.hours.active && day.blocks.length === 0) {
         return <span className="px-2 py-1 bg-gray-100 text-gray-500 text-xs rounded-full">{t("team.schedule.off")}</span>;
     }

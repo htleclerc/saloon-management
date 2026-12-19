@@ -7,7 +7,7 @@
  */
 
 import { BaseService } from './BaseService';
-import type { Booking, SalonWorker, OpeningHours } from '@/types';
+import type { Booking, SalonWorker, OpeningHours, WorkerTimeOff } from '@/types';
 import {
     buildDaySchedule,
     buildWeekSchedule,
@@ -31,11 +31,12 @@ export interface WorkerWeekSchedule {
 }
 
 export class ScheduleService extends BaseService {
-    private async loadContext(salonId: number, startDate: string, endDate: string): Promise<{ workers: SalonWorker[]; bookings: Booking[]; openingHours?: OpeningHours[] }> {
-        const [workers, page, settings] = await Promise.all([
+    private async loadContext(salonId: number, startDate: string, endDate: string): Promise<{ workers: SalonWorker[]; bookings: Booking[]; openingHours?: OpeningHours[]; timeOffs: WorkerTimeOff[] }> {
+        const [workers, page, settings, timeOffs] = await Promise.all([
             this.provider.getWorkers(salonId),
             this.provider.getBookings(salonId, { startDate, endDate, isActive: true }, SCHEDULE_PAGE),
             this.provider.getSalonSettings(salonId).catch(() => null),
+            this.provider.getWorkerTimeOffs(salonId, { from: startDate, to: endDate, status: 'approved' }).catch(() => [] as WorkerTimeOff[]),
         ]);
         // The local provider ignores filters: keep the range check here too
         const bookings = page.data.filter(b => b.date >= startDate && b.date <= endDate);
@@ -43,21 +44,22 @@ export class ScheduleService extends BaseService {
             workers: workers.filter(w => w.isActive !== false && w.status !== 'Inactive'),
             bookings,
             openingHours: settings?.openingHours,
+            timeOffs,
         };
     }
 
     /** Timeline of every active stylist on one day */
     async getDaySchedule(salonId: number, date: string): Promise<DaySchedule> {
-        const { workers, bookings, openingHours } = await this.loadContext(salonId, date, date);
-        return buildDaySchedule(date, workers, bookings, openingHours);
+        const { workers, bookings, openingHours, timeOffs } = await this.loadContext(salonId, date, date);
+        return buildDaySchedule(date, workers, bookings, openingHours, timeOffs);
     }
 
     /** Week grid (Monday to Sunday) for every active stylist */
     async getWeekSchedule(salonId: number, anyDateInWeek: string): Promise<WeekSchedule & { workers: SalonWorker[] }> {
         const weekStart = weekStartOf(anyDateInWeek);
         const days = weekDates(weekStart);
-        const { workers, bookings, openingHours } = await this.loadContext(salonId, days[0], days[6]);
-        return { ...buildWeekSchedule(weekStart, workers, bookings, openingHours), workers };
+        const { workers, bookings, openingHours, timeOffs } = await this.loadContext(salonId, days[0], days[6]);
+        return { ...buildWeekSchedule(weekStart, workers, bookings, openingHours, timeOffs), workers };
     }
 
     /** One stylist's week, with totals */
@@ -66,8 +68,8 @@ export class ScheduleService extends BaseService {
         if (!worker) return null;
         const weekStart = weekStartOf(anyDateInWeek);
         const dates = weekDates(weekStart);
-        const { bookings, openingHours } = await this.loadContext(salonId, dates[0], dates[6]);
-        const days = dates.map(date => buildWorkerDay(worker, date, bookings, openingHours));
+        const { bookings, openingHours, timeOffs } = await this.loadContext(salonId, dates[0], dates[6]);
+        const days = dates.map(date => buildWorkerDay(worker, date, bookings, openingHours, timeOffs));
         return {
             worker,
             weekStart,

@@ -10,7 +10,7 @@
 
 import { IDataProvider, DataMode, PaginatedResponse, BookingFilters, IncomeFilters, ExpenseFilters, Review, ReviewFilters, PromoCode, InteractionHistory, SalonComment, BookingCreateData, IncomeCreateData, IncomeWorkerShare, WorkerStats, ClientStats, ClientAnalytics, DashboardAnalytics, Salon, User, UserSalon, SalonSettings, SalonStats, ServiceCategory, ServiceAddon, BookingAddon, Product, PaginationParams, BookingWithRelations, IncomeWithRelations, SalonWorker, SalaryPayment, PaymentStatusHistory, PaymentStatus, PayrollFilters, ReferralSettings, Referral } from '../types';
 import { Client, Service, Booking, Income, Expense, ExpenseCategory,
-    WaitlistEntry, WaitlistEntryCreateData
+    WaitlistEntry, WaitlistEntryCreateData, WorkerTimeOff, WorkerTimeOffCreateData, TimeOffFilters
 } from '@/types';
 import { INITIAL_SALONS, INITIAL_WORKERS, INITIAL_CLIENTS, INITIAL_SERVICES, INITIAL_SERVICE_CATEGORIES, INITIAL_SERVICE_ADDONS, INITIAL_SERVICE_ADDON_LINKS, INITIAL_EXPENSE_CATEGORIES, INITIAL_SALON_SETTINGS } from '../../constants/initialData';
 
@@ -32,6 +32,7 @@ interface LocalStorageData {
     serviceAddons: ServiceAddon[];
     serviceAddonLinks: { serviceId: number; addonId: number }[];
     waitlist: WaitlistEntry[];
+    timeOffs: WorkerTimeOff[];
     salonSettings: SalonSettings[];
     tokens: any[];
     interactionHistory: InteractionHistory[];
@@ -93,6 +94,7 @@ export class LocalStorageProvider implements IDataProvider {
             serviceAddons: INITIAL_SERVICE_ADDONS,
             serviceAddonLinks: INITIAL_SERVICE_ADDON_LINKS,
             waitlist: [],
+            timeOffs: [],
             salonSettings: INITIAL_SALON_SETTINGS,
             tokens: [],
             interactionHistory: [],
@@ -957,6 +959,45 @@ export class LocalStorageProvider implements IDataProvider {
     async deleteWaitlistEntry(id: number): Promise<void> {
         const allData = this.getData();
         allData.waitlist = allData.waitlist.filter(w => w.id !== id);
+        this.saveData(allData);
+    }
+
+    // Stylist time off
+    async getWorkerTimeOffs(salonId: number, filters?: TimeOffFilters): Promise<WorkerTimeOff[]> {
+        return this.getData().timeOffs
+            .filter(t => t.salonId === salonId)
+            .filter(t => !filters?.workerId || t.workerId === filters.workerId)
+            .filter(t => !filters?.status || t.status === filters.status)
+            .filter(t => !filters?.from || t.endDate >= filters.from)
+            .filter(t => !filters?.to || t.startDate <= filters.to)
+            .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.id - b.id);
+    }
+
+    async getWorkerTimeOff(id: number): Promise<WorkerTimeOff | null> {
+        return this.getData().timeOffs.find(t => t.id === id) || null;
+    }
+
+    async createWorkerTimeOff(data: WorkerTimeOffCreateData & { createdBy: string; updatedBy: string }): Promise<WorkerTimeOff> {
+        const allData = this.getData();
+        const id = this.generateId(allData.timeOffs);
+        const entry: WorkerTimeOff = { ...data, id, status: data.status || 'approved', createdAt: new Date(), updatedAt: new Date() };
+        allData.timeOffs.push(entry);
+        this.saveData(allData);
+        return entry;
+    }
+
+    async updateWorkerTimeOff(id: number, updates: Partial<WorkerTimeOff>): Promise<WorkerTimeOff> {
+        const allData = this.getData();
+        const index = allData.timeOffs.findIndex(t => t.id === id);
+        if (index === -1) throw new Error(`Time off with id ${id} not found`);
+        allData.timeOffs[index] = { ...allData.timeOffs[index], ...updates, updatedAt: new Date() };
+        this.saveData(allData);
+        return allData.timeOffs[index];
+    }
+
+    async deleteWorkerTimeOff(id: number): Promise<void> {
+        const allData = this.getData();
+        allData.timeOffs = allData.timeOffs.filter(t => t.id !== id);
         this.saveData(allData);
     }
 

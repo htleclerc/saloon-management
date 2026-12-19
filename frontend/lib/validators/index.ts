@@ -112,3 +112,11 @@ export {
     type PaymentRecordInput,
     type PaymentStatusUpdateInput,
 } from './payroll.schemas';
+
+export {
+    TimeOffStatusSchema,
+    TimeOffCreateSchema,
+    TimeOffDecisionSchema,
+    type TimeOffCreateInput,
+    type TimeOffDecisionInput,
+} from './timeOff.schemas';

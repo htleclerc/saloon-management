@@ -373,6 +373,39 @@ export type WaitlistEntryCreateData = Omit<WaitlistEntry, 'id' | 'createdAt' | '
     createdBy?: string;
 };
 
+/** Time off of a stylist (holiday, sick leave, training...) */
+export type TimeOffStatus = 'pending' | 'approved' | 'rejected';
+
+export interface WorkerTimeOff {
+    id: number;
+    salonId: number;
+    workerId: number;
+    startDate: string;       // YYYY-MM-DD, inclusive
+    endDate: string;         // YYYY-MM-DD, inclusive
+    reason?: string;
+    status: TimeOffStatus;
+    /** Note left by the manager when deciding */
+    decisionNote?: string;
+    createdAt: Date;
+    updatedAt: Date;
+    createdBy: string;
+    updatedBy: string;
+}
+
+export type WorkerTimeOffCreateData = Omit<WorkerTimeOff, 'id' | 'createdAt' | 'updatedAt' | 'status' | 'createdBy' | 'updatedBy' | 'decisionNote'> & {
+    status?: TimeOffStatus;
+    createdBy?: string;
+};
+
+export interface TimeOffFilters {
+    workerId?: number;
+    status?: TimeOffStatus;
+    /** Keep entries ending on or after this date */
+    from?: string;
+    /** Keep entries starting on or before this date */
+    to?: string;
+}
+
 export interface Booking {
     id: number;
     salonId: number;

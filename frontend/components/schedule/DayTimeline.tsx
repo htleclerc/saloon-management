@@ -51,8 +51,8 @@ export default function DayTimeline({ schedule, workers }: DayTimelineProps) {
                                 <span className="px-3 py-1 text-white text-xs rounded-full font-medium truncate max-w-full" style={{ backgroundColor: color }}>
                                     {worker?.name || `#${day.workerId}`}
                                 </span>
-                                <span className="text-[10px] text-gray-500">
-                                    {day.hours.active ? `${day.hours.start} - ${day.hours.end}` : t("team.schedule.off")}
+                                <span className={`text-[10px] ${day.hours.timeOff ? "text-[var(--color-warning)] font-semibold" : "text-gray-500"}`}>
+                                    {day.hours.active ? `${day.hours.start} - ${day.hours.end}` : day.hours.timeOff ? t("team.schedule.timeOff") : t("team.schedule.off")}
                                 </span>
                             </div>
                             <div className="relative rounded-lg bg-gray-50 border border-gray-100" style={{ height: totalHeight }}>

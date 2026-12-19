@@ -25,7 +25,8 @@ import type {
     PaginationParams, PaginatedResponse,
     // Payroll
     SalaryPayment, PaymentStatusHistory, PaymentStatus, PayrollFilters,
-    WaitlistEntry, WaitlistEntryCreateData
+    WaitlistEntry, WaitlistEntryCreateData,
+    WorkerTimeOff, WorkerTimeOffCreateData, TimeOffFilters
 } from '@/types/index';
 
 /** Row shapes of the add-on tables (snake_case, as returned by Supabase) */
@@ -55,6 +56,21 @@ interface BookingAddonRow {
 interface BookingWorkerRow {
     worker_id: number;
     is_primary?: boolean | null;
+}
+
+interface TimeOffRow {
+    id: number;
+    salon_id: number;
+    worker_id: number;
+    start_date: string;
+    end_date: string;
+    reason: string | null;
+    status: WorkerTimeOff['status'];
+    decision_note: string | null;
+    created_by: string | null;
+    updated_by: string | null;
+    created_at: string;
+    updated_at: string;
 }
 
 interface WaitlistRow {
@@ -1853,6 +1869,91 @@ export class SupabaseProvider implements IDataProvider {
     async deleteWaitlistEntry(id: number): Promise<void> {
         const { error } = await supabase.from('booking_waitlist').delete().eq('id', id);
         if (error) throw new Error(`Failed to delete waitlist entry: ${error.message}`);
+    }
+
+    // ============================================
+    // STYLIST TIME OFF
+    // ============================================
+
+    async getWorkerTimeOffs(salonId: number, filters?: TimeOffFilters): Promise<WorkerTimeOff[]> {
+        if (isNaN(salonId)) return [];
+        let query = supabase
+            .from('worker_time_off')
+            .select('*')
+            .eq('salon_id', salonId)
+            .order('start_date', { ascending: true })
+            .order('id', { ascending: true });
+        if (filters?.workerId) query = query.eq('worker_id', filters.workerId);
+        if (filters?.status) query = query.eq('status', filters.status);
+        if (filters?.from) query = query.gte('end_date', filters.from);
+        if (filters?.to) query = query.lte('start_date', filters.to);
+
+        const { data, error } = await query;
+        if (error) throw new Error(`Failed to fetch time off: ${error.message}`);
+        return ((data || []) as TimeOffRow[]).map(this.mapTimeOffFromDB);
+    }
+
+    async getWorkerTimeOff(id: number): Promise<WorkerTimeOff | null> {
+        const { data, error } = await supabase.from('worker_time_off').select('*').eq('id', id).single();
+        if (error || !data) return null;
+        return this.mapTimeOffFromDB(data as TimeOffRow);
+    }
+
+    async createWorkerTimeOff(data: WorkerTimeOffCreateData & { createdBy: string; updatedBy: string }): Promise<WorkerTimeOff> {
+        const { data: created, error } = await supabase
+            .from('worker_time_off')
+            .insert([this.mapTimeOffToDB({ ...data, status: data.status || 'approved' })])
+            .select()
+            .single();
+        if (error) throw new Error(`Failed to create time off: ${error.message}`);
+        return this.mapTimeOffFromDB(created as TimeOffRow);
+    }
+
+    async updateWorkerTimeOff(id: number, data: Partial<WorkerTimeOff>): Promise<WorkerTimeOff> {
+        const { data: updated, error } = await supabase
+            .from('worker_time_off')
+            .update({ ...this.mapTimeOffToDB(data), updated_at: new Date().toISOString() })
+            .eq('id', id)
+            .select()
+            .single();
+        if (error) throw new Error(`Failed to update time off: ${error.message}`);
+        return this.mapTimeOffFromDB(updated as TimeOffRow);
+    }
+
+    async deleteWorkerTimeOff(id: number): Promise<void> {
+        const { error } = await supabase.from('worker_time_off').delete().eq('id', id);
+        if (error) throw new Error(`Failed to delete time off: ${error.message}`);
+    }
+
+    private mapTimeOffFromDB(db: TimeOffRow): WorkerTimeOff {
+        return {
+            id: db.id,
+            salonId: db.salon_id,
+            workerId: db.worker_id,
+            startDate: db.start_date,
+            endDate: db.end_date,
+            reason: db.reason ?? undefined,
+            status: db.status || 'approved',
+            decisionNote: db.decision_note ?? undefined,
+            createdAt: new Date(db.created_at),
+            updatedAt: new Date(db.updated_at),
+            createdBy: db.created_by || 'SYSTEM',
+            updatedBy: db.updated_by || 'SYSTEM',
+        };
+    }
+
+    private mapTimeOffToDB(entry: Partial<WorkerTimeOff>): Partial<TimeOffRow> {
+        const db: Partial<TimeOffRow> = {};
+        if (entry.salonId !== undefined) db.salon_id = entry.salonId;
+        if (entry.workerId !== undefined) db.worker_id = entry.workerId;
+        if (entry.startDate !== undefined) db.start_date = entry.startDate;
+        if (entry.endDate !== undefined) db.end_date = entry.endDate;
+        if (entry.reason !== undefined) db.reason = entry.reason || null;
+        if (entry.status !== undefined) db.status = entry.status;
+        if (entry.decisionNote !== undefined) db.decision_note = entry.decisionNote || null;
+        if (entry.createdBy !== undefined) db.created_by = entry.createdBy;
+        if (entry.updatedBy !== undefined) db.updated_by = entry.updatedBy;
+        return db;
     }
 
     private mapWaitlistFromDB(db: WaitlistRow): WaitlistEntry {

@@ -31,6 +31,24 @@ describe('scheduleRules', () => {
     });
 
     describe('workerHoursOn', () => {
+        it('marks the stylist off on an approved time off, keeping the usual hours for display', () => {
+            const w = worker(1, { weeklySchedule: { Mon: { active: true, start: '11:00', end: '20:00' } } });
+            const timeOffs = [
+                { id: 7, salonId: 1, workerId: 1, startDate: '2026-10-19', endDate: '2026-10-20', reason: 'Holiday', status: 'approved' as const, createdAt: new Date(), updatedAt: new Date(), createdBy: 'T', updatedBy: 'T' },
+                { id: 8, salonId: 1, workerId: 1, startDate: '2026-10-21', endDate: '2026-10-21', status: 'pending' as const, createdAt: new Date(), updatedAt: new Date(), createdBy: 'T', updatedBy: 'T' },
+            ];
+            const off = workerHoursOn(w, '2026-10-19', salonHours, timeOffs);
+            expect(off.active).toBe(false);
+            expect(off.timeOff?.reason).toBe('Holiday');
+            expect(off.start).toBe('11:00');
+            // A pending request does not block the day
+            expect(workerHoursOn(w, '2026-10-21', salonHours, timeOffs).timeOff).toBeUndefined();
+            const day = buildWorkerDay(w, '2026-10-19', [booking(1, {})], salonHours, timeOffs);
+            expect(day.hours.active).toBe(false);
+            expect(day.blocks).toHaveLength(1); // the booking still shows so the manager can move it
+            expect(day.freeMinutes).toBe(0);
+        });
+
         it('prefers the stylist own weekly schedule', () => {
             const w = worker(1, { weeklySchedule: { Mon: { active: true, start: '11:00', end: '20:00' }, Tue: { active: false, start: '09:00', end: '18:00' } } });
             expect(workerHoursOn(w, '2026-10-19', salonHours)).toEqual({ active: true, start: '11:00', end: '20:00' });
