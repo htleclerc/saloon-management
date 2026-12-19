@@ -501,10 +501,22 @@ export default function PublicBookingPage() {
                                     <>
                                         <p className="font-bold text-gray-900">{t('publicBooking.waitlist.title')}</p>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                            <input value={client.firstName} onChange={(e) => setClient({ ...client, firstName: e.target.value })} placeholder={`${t('publicBooking.firstName')} *`} aria-label={t('publicBooking.firstName')} required className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="given-name" data-testid="waitlist-first-name" />
-                                            <input value={client.lastName} onChange={(e) => setClient({ ...client, lastName: e.target.value })} placeholder={`${t('publicBooking.lastName')} *`} aria-label={t('publicBooking.lastName')} required className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="family-name" data-testid="waitlist-last-name" />
-                                            <input type="tel" value={client.phone} onChange={(e) => setClient({ ...client, phone: e.target.value })} placeholder={`${t('publicBooking.phone')} *`} aria-label={t('publicBooking.phone')} required className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="tel" data-testid="waitlist-phone" />
-                                            <input type="email" value={client.email} onChange={(e) => setClient({ ...client, email: e.target.value })} placeholder={t('publicBooking.email')} aria-label={t('publicBooking.email')} className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="email" data-testid="waitlist-email" />
+                                            <label className="block">
+                                                <span className="text-xs font-black uppercase tracking-widest text-gray-400">{t('publicBooking.firstName')} *</span>
+                                                <input value={client.firstName} onChange={(e) => setClient({ ...client, firstName: e.target.value })} required aria-required="true" className="mt-1 w-full p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="given-name" data-testid="waitlist-first-name" />
+                                            </label>
+                                            <label className="block">
+                                                <span className="text-xs font-black uppercase tracking-widest text-gray-400">{t('publicBooking.lastName')} *</span>
+                                                <input value={client.lastName} onChange={(e) => setClient({ ...client, lastName: e.target.value })} required aria-required="true" className="mt-1 w-full p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="family-name" data-testid="waitlist-last-name" />
+                                            </label>
+                                            <label className="block">
+                                                <span className="text-xs font-black uppercase tracking-widest text-gray-400">{t('publicBooking.phone')} *</span>
+                                                <input type="tel" value={client.phone} onChange={(e) => setClient({ ...client, phone: e.target.value })} required aria-required="true" className="mt-1 w-full p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="tel" data-testid="waitlist-phone" />
+                                            </label>
+                                            <label className="block">
+                                                <span className="text-xs font-black uppercase tracking-widest text-gray-400">{t('publicBooking.email')}</span>
+                                                <input type="email" value={client.email} onChange={(e) => setClient({ ...client, email: e.target.value })} className="mt-1 w-full p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="email" data-testid="waitlist-email" />
+                                            </label>
                                         </div>
                                         {waitlistError && <p className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700" role="alert">{waitlistError}</p>}
                                         <div className="flex gap-3">
@@ -525,15 +537,15 @@ export default function PublicBookingPage() {
                         <div className="bg-white rounded-2xl border border-gray-100 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <label className="block">
                                 <span className="text-xs font-black uppercase tracking-widest text-gray-400">{t('publicBooking.firstName')} *</span>
-                                <input value={client.firstName} onChange={(e) => setClient({ ...client, firstName: e.target.value })} className="mt-1 w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-[var(--color-primary)] outline-none" autoComplete="given-name" data-testid="first-name" />
+                                <input value={client.firstName} onChange={(e) => setClient({ ...client, firstName: e.target.value })} required aria-required="true" className="mt-1 w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-[var(--color-primary)] outline-none" autoComplete="given-name" data-testid="first-name" />
                             </label>
                             <label className="block">
                                 <span className="text-xs font-black uppercase tracking-widest text-gray-400">{t('publicBooking.lastName')} *</span>
-                                <input value={client.lastName} onChange={(e) => setClient({ ...client, lastName: e.target.value })} className="mt-1 w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-[var(--color-primary)] outline-none" autoComplete="family-name" data-testid="last-name" />
+                                <input value={client.lastName} onChange={(e) => setClient({ ...client, lastName: e.target.value })} required aria-required="true" className="mt-1 w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-[var(--color-primary)] outline-none" autoComplete="family-name" data-testid="last-name" />
                             </label>
                             <label className="block">
                                 <span className="text-xs font-black uppercase tracking-widest text-gray-400">{t('publicBooking.phone')} *</span>
-                                <input type="tel" value={client.phone} onChange={(e) => setClient({ ...client, phone: e.target.value })} className="mt-1 w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-[var(--color-primary)] outline-none" autoComplete="tel" data-testid="phone" />
+                                <input type="tel" value={client.phone} onChange={(e) => setClient({ ...client, phone: e.target.value })} required aria-required="true" className="mt-1 w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-[var(--color-primary)] outline-none" autoComplete="tel" data-testid="phone" />
                             </label>
                             <label className="block">
                                 <span className="text-xs font-black uppercase tracking-widest text-gray-400">{t('publicBooking.email')}</span>
@@ -587,6 +599,10 @@ export default function PublicBookingPage() {
                                     </label>
                                 ))}
                             </div>
+                        )}
+
+                        {!submitting && !canContinue() && (
+                            <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3" role="status" data-testid="required-hint">{t('publicBooking.requiredHint')}</p>
                         )}
 
                         {submitError && (
@@ -649,12 +665,15 @@ export default function PublicBookingPage() {
                                 type="button"
                                 onClick={step === 'details' ? submit : goNext}
                                 disabled={!canContinue()}
+                                aria-busy={submitting}
                                 className="px-5 py-3 rounded-xl bg-[var(--color-primary)] text-white font-bold flex items-center gap-1 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2"
                                 data-testid="next-button"
                             >
-                                {step === 'details'
-                                    ? (depositAmount > 0 ? t('publicBooking.confirmAndPay', { amount: formatMoney(depositAmount) }) : t('publicBooking.confirm'))
-                                    : t('common.continue')}
+                                {submitting
+                                    ? t('common.loading')
+                                    : step === 'details'
+                                        ? (depositAmount > 0 ? t('publicBooking.confirmAndPay', { amount: formatMoney(depositAmount) }) : t('publicBooking.confirm'))
+                                        : t('common.continue')}
                                 {step !== 'details' && <ChevronRight className="w-4 h-4" />}
                             </button>
                         </div>

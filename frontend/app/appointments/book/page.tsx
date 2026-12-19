@@ -1288,7 +1288,7 @@ function BookAppointmentContent() {
                                             <span className="text-sm text-gray-800">{term} <span className="text-red-500" aria-hidden="true">*</span></span>
                                         </label>
                                     ))}
-                                    {!allTermsAccepted && <p className="text-xs text-gray-500">{t('booking.terms.required')}</p>}
+                                    {!allTermsAccepted && <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3" role="status">{t('booking.terms.required')}</p>}
                                 </div>
                             )}
 
@@ -1322,7 +1322,9 @@ function BookAppointmentContent() {
                         onClick={step === 5 ? handleSubmit : handleNext}
                         disabled={!canProceed()}
                     >
-                        {step === 5
+                        {isSubmitting
+                            ? t('common.loading')
+                            : step === 5
                             ? (isEditMode
                                 ? t('booking.summary.update')
                                 : (isClient && depositAmount > 0 ? t('booking.deposit.confirmAndPay', { amount: formatCurrency(depositAmount) }) : t('booking.summary.confirm')))

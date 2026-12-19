@@ -2554,6 +2554,7 @@
     "noSlot": "No quedan horarios ese día para esta duración. Elige otra fecha.",
     "slotUnavailable": "Horario no disponible",
     "yourDetails": "Tus datos",
+    "requiredHint": "Completa los campos marcados con * y acepta las condiciones para continuar.",
     "firstName": "Nombre",
     "lastName": "Apellido",
     "phone": "Teléfono",

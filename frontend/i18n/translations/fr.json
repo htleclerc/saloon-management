@@ -2554,6 +2554,7 @@
     "noSlot": "Plus de créneau ce jour-là pour cette durée. Choisissez une autre date.",
     "slotUnavailable": "Créneau indisponible",
     "yourDetails": "Vos coordonnées",
+    "requiredHint": "Renseignez les champs marqués * et acceptez les conditions pour continuer.",
     "firstName": "Prénom",
     "lastName": "Nom",
     "phone": "Téléphone",

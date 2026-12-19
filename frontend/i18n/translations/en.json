@@ -2554,6 +2554,7 @@
     "noSlot": "No slot left on this day for this duration. Please pick another date.",
     "slotUnavailable": "Unavailable slot",
     "yourDetails": "Your details",
+    "requiredHint": "Fill in the fields marked * and accept the terms to continue.",
     "firstName": "First name",
     "lastName": "Last name",
     "phone": "Phone",

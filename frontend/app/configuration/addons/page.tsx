@@ -38,6 +38,15 @@ export default function AddonsConfigPage() {
     const [form, setForm] = useState<AddonFormState>(EMPTY_FORM);
     const [saving, setSaving] = useState(false);
 
+    useEffect(() => {
+        if (!isModalOpen) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setIsModalOpen(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isModalOpen]);
+
     const salonId = activeSalonId ? Number(activeSalonId) : 0;
 
     const loadAddons = useCallback(async () => {
@@ -201,11 +210,12 @@ export default function AddonsConfigPage() {
             </Card>
 
             {isModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-                    <Card className="w-full max-w-md p-6 space-y-4 animate-in zoom-in-95 duration-200">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setIsModalOpen(false)}>
+                    <div role="dialog" aria-modal="true" aria-labelledby="addon-modal-title" className="w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+                    <Card className="w-full p-6 space-y-4 animate-in zoom-in-95 duration-200">
                         <div className="flex justify-between items-center mb-2">
-                            <h2 className="text-xl font-bold">{editingId ? t("configuration.addons.editAddon") : t("configuration.addons.newAddon")}</h2>
-                            <button onClick={() => setIsModalOpen(false)} aria-label={t("common.close")}><X className="w-5 h-5 text-gray-400" /></button>
+                            <h2 id="addon-modal-title" className="text-xl font-bold">{editingId ? t("configuration.addons.editAddon") : t("configuration.addons.newAddon")}</h2>
+                            <button type="button" onClick={() => setIsModalOpen(false)} aria-label={t("common.close")} className="p-1 rounded-lg text-gray-400 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"><X className="w-5 h-5" /></button>
                         </div>
 
                         <div>
@@ -215,6 +225,7 @@ export default function AddonsConfigPage() {
                                 value={form.name}
                                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                                 disabled={!canModify}
+                                autoFocus
                                 className="w-full p-3 bg-gray-50 rounded-xl border-none focus:ring-2 focus:ring-primary font-bold disabled:opacity-50"
                                 placeholder={t("configuration.addons.namePlaceholder")}
                             />
@@ -276,6 +287,7 @@ export default function AddonsConfigPage() {
                             <Button variant="primary" className="flex-1" onClick={handleSave} disabled={!canModify || saving}>{t("configuration.addons.save")}</Button>
                         </div>
                     </Card>
+                    </div>
                 </div>
             )}
         </div>
