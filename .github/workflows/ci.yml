@@ -120,3 +120,13 @@ jobs:
           name: playwright-report
           path: frontend/playwright-report
           retention-days: 14
+
+  deploy:
+    name: Deploy
+    # Only after a green pipeline on a push (not on pull requests): develop -> preview, main -> production
+    if: github.event_name == 'push'
+    needs: [quality, build, e2e]
+    uses: ./.github/workflows/deploy.yml
+    with:
+      target: ${{ github.ref_name == 'main' && 'production' || 'preview' }}
+    secrets: inherit

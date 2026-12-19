@@ -15,7 +15,7 @@ feature / fix ──► push develop ──► CI ──► Deploy preview (Verc
 | Workflow | Fichier | Déclencheur | Rôle |
 |----------|---------|-------------|------|
 | **CI** | `.github/workflows/ci.yml` | push / PR sur `develop` et `main` | ESLint (ratchet), `tsc`, Vitest, `next build`, Playwright sur le build de prod |
-| **Deploy** | `.github/workflows/deploy.yml` | fin de CI verte sur `develop` (preview) ou `main` (production), ou manuel | Build + déploiement Vercel, URL postée en commentaire de commit |
+| **Deploy** | `.github/workflows/deploy.yml` | appelé par CI en fin de pipeline vert sur `develop` (preview) ou `main` (production) ; manuel possible | Build + déploiement Vercel, URL postée en commentaire de commit. Reste vert (« skipped ») tant que les secrets Vercel ne sont pas renseignés |
 | **Database migrations** | `.github/workflows/db-migrate.yml` | manuel (`workflow_dispatch`) | Applique `frontend/supabase/migrations/*.sql` manquants, dry run par défaut |
 
 Les commandes exécutées par la CI sont les mêmes qu'en local (`frontend/package.json`) :
@@ -113,7 +113,16 @@ Première exécution sur une base existante : les migrations historiques sont d�
 noms dans `public.schema_migrations` avant le premier `apply` (une ligne par fichier déjà appliqué),
 sinon le dry run les listera comme pendantes.
 
-## 6. Conventions
+## 6. Mise en service (checklist)
+
+1. ☐ Secrets GitHub `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (§4.2). Sans eux, le job Deploy est ignoré proprement.
+2. ☐ Environments GitHub `preview` et `production`, chacun avec son secret `DATABASE_URL` ; *Required reviewers* sur `production`.
+3. ☐ Variables d'environnement du projet Vercel (§4.1), Root Directory = `frontend`.
+4. ☐ Première PR `develop → main` : GitHub n'enregistre les workflows manuels (`Deploy`, `Database migrations`) que lorsqu'ils existent sur la branche par défaut. Le pipeline CI + déploiement preview fonctionne dès `develop`.
+5. ☐ Protection de `main` : PR obligatoire, check `CI` requis.
+6. ☐ Amorcer `public.schema_migrations` sur les bases existantes (§5).
+
+## 7. Conventions
 
 - Branche de travail : `develop`. `main` = production, protégée (PR obligatoire, CI requise).
 - Commits conventionnels (`feat`, `fix`, `docs`, `chore`, `test`…).

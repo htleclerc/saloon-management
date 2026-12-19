@@ -1,16 +1,19 @@
 name: Deploy
 
 # Delivery flow:
-#   push on develop  -> Vercel preview deployment (staging URL, commented on the commit)
-#   push on main     -> Vercel production deployment
-# Both wait for the CI workflow to be green on the same commit.
+#   push on develop  -> Vercel preview deployment (recette), called by the CI workflow once green
+#   push on main     -> Vercel production deployment, called by the CI workflow once green
+#   manual run       -> any target, from the Actions tab (available once this file is on main)
+# While the Vercel secrets are not configured the job logs a notice and stays green.
 # Database migrations are applied separately with the "Database migrations" workflow.
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [develop, main]
+  workflow_call:
+    inputs:
+      target:
+        description: preview | production
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       target:
@@ -20,93 +23,79 @@ on:
         default: preview
 
 concurrency:
-  group: deploy-${{ github.event.workflow_run.head_branch || github.ref_name }}
+  group: deploy-${{ inputs.target }}
   cancel-in-progress: false
 
 defaults:
   run:
     working-directory: frontend
 
-env:
-  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-
 jobs:
-  deploy:
-    name: Vercel
-    # Only deploy when CI succeeded (or on a manual run)
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+  vercel:
+    name: Vercel ${{ inputs.target }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
-      name: ${{ ((github.event_name == 'workflow_dispatch' && inputs.target == 'production') || github.event.workflow_run.head_branch == 'main') && 'production' || 'preview' }}
+      name: ${{ inputs.target }}
       url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
-      - name: Resolve target
-        id: target
+      - name: Check Vercel configuration
+        id: check
         working-directory: .
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TARGET="${{ inputs.target }}"
-          elif [ "${{ github.event.workflow_run.head_branch }}" = "main" ]; then
-            TARGET="production"
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Deploy skipped::Add VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID (GitHub secrets) to enable the ${{ inputs.target }} deployment. See docs/CI_CD.md."
+            echo "### Deploy skipped (Vercel secrets not configured)" >> "$GITHUB_STEP_SUMMARY"
           else
-            TARGET="preview"
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
-          echo "Deploying $TARGET"
 
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+        if: steps.check.outputs.enabled == 'true'
 
       - uses: actions/setup-node@v4
+        if: steps.check.outputs.enabled == 'true'
         with:
           node-version: 22
 
       - name: Install Vercel CLI
+        if: steps.check.outputs.enabled == 'true'
         run: npm install --global vercel@latest
 
       - name: Pull Vercel project settings
-        run: |
-          if [ "${{ steps.target.outputs.target }}" = "production" ]; then
-            vercel pull --yes --environment=production --token="${{ secrets.VERCEL_TOKEN }}"
-          else
-            vercel pull --yes --environment=preview --token="${{ secrets.VERCEL_TOKEN }}"
-          fi
+        if: steps.check.outputs.enabled == 'true'
+        run: vercel pull --yes --environment=${{ inputs.target }} --token="$VERCEL_TOKEN"
 
       - name: Build
-        run: |
-          if [ "${{ steps.target.outputs.target }}" = "production" ]; then
-            vercel build --prod --token="${{ secrets.VERCEL_TOKEN }}"
-          else
-            vercel build --token="${{ secrets.VERCEL_TOKEN }}"
-          fi
+        if: steps.check.outputs.enabled == 'true'
+        run: vercel build ${{ inputs.target == 'production' && '--prod' || '' }} --token="$VERCEL_TOKEN"
 
       - name: Deploy
         id: deploy
+        if: steps.check.outputs.enabled == 'true'
         run: |
-          if [ "${{ steps.target.outputs.target }}" = "production" ]; then
-            URL=$(vercel deploy --prebuilt --prod --token="${{ secrets.VERCEL_TOKEN }}")
-          else
-            URL=$(vercel deploy --prebuilt --token="${{ secrets.VERCEL_TOKEN }}")
-          fi
+          URL=$(vercel deploy --prebuilt ${{ inputs.target == 'production' && '--prod' || '' }} --token="$VERCEL_TOKEN")
           echo "url=$URL" >> "$GITHUB_OUTPUT"
-          echo "### Deployed (${{ steps.target.outputs.target }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Deployed (${{ inputs.target }})" >> "$GITHUB_STEP_SUMMARY"
           echo "$URL" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Alias preview to a stable staging URL
-        if: steps.target.outputs.target == 'preview' && vars.STAGING_ALIAS != ''
-        run: vercel alias set "${{ steps.deploy.outputs.url }}" "${{ vars.STAGING_ALIAS }}" --token="${{ secrets.VERCEL_TOKEN }}"
+      - name: Alias preview to the stable staging URL
+        if: steps.check.outputs.enabled == 'true' && inputs.target == 'preview' && vars.STAGING_ALIAS != ''
+        run: vercel alias set "${{ steps.deploy.outputs.url }}" "${{ vars.STAGING_ALIAS }}" --token="$VERCEL_TOKEN"
 
       - name: Comment the preview URL on the commit
-        if: steps.target.outputs.target == 'preview' && github.event_name == 'workflow_run'
+        if: steps.check.outputs.enabled == 'true' && inputs.target == 'preview' && github.event_name == 'push'
         uses: actions/github-script@v7
         with:
           script: |
             await github.rest.repos.createCommitComment({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              commit_sha: '${{ github.event.workflow_run.head_sha }}',
+              commit_sha: context.sha,
               body: `Preview deployed: ${{ steps.deploy.outputs.url }}`,
             });
