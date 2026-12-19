@@ -443,6 +443,7 @@ export interface Booking {
     serviceIds?: number[]; // Junction field ids
     workerIds?: number[];  // Junction field ids
     primaryWorkerId?: number; // Stylist booked first; others are assistants added by the manager
+    workerShares?: BookingWorkerShare[]; // Revenue split set by the manager; absent = equal split
     addonIds?: number[];   // Selected add-on ids
     addons?: BookingAddon[]; // Add-on snapshots (name, price, duration at booking time)
     interactionHistory?: BookingInteraction[];  // Audit trail
@@ -452,6 +453,12 @@ export interface Booking {
     isActive: boolean;
     createdBy: string;
     updatedBy: string;
+}
+
+/** Share of a shared booking's revenue attributed to one stylist (percentages add up to 100) */
+export interface BookingWorkerShare {
+    workerId: number;
+    percentage: number;
 }
 
 // Supporting types for Booking

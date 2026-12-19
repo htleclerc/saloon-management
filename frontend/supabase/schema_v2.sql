@@ -286,6 +286,7 @@ CREATE TABLE booking_workers (
     booking_id BIGINT REFERENCES bookings(id) ON DELETE CASCADE,
     worker_id BIGINT REFERENCES workers(id) ON DELETE CASCADE,
     is_primary BOOLEAN NOT NULL DEFAULT FALSE, -- stylist booked first (migrations/20261019_booking_team.sql)
+    share_pct NUMERIC(5,2) CHECK (share_pct IS NULL OR (share_pct >= 0 AND share_pct <= 100)), -- revenue split, NULL = equal split (migrations/20261222_booking_revenue_split.sql)
     PRIMARY KEY (booking_id, worker_id)
 );
 

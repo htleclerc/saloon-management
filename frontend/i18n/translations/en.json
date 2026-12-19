@@ -941,7 +941,22 @@
       "updated": "Team updated",
       "busyHint": "A stylist already booked on that slot cannot be added."
     },
-    "waitlist": "Waitlist"
+    "waitlist": "Waitlist",
+    "split": {
+      "title": "Revenue split",
+      "edit": "Change the split",
+      "defaultHint": "Equal shares by default. The split is reused when the income is recorded.",
+      "customHint": "Split set by the manager. It is reused when the income is recorded.",
+      "equal": "Equal shares",
+      "byHours": "By hours worked",
+      "hoursHint": "Enter the hours each stylist worked: the percentages follow.",
+      "hoursUnit": "h",
+      "hoursOf": "Hours worked by {{name}}",
+      "shareOf": "Share of {{name}} in percent",
+      "total": "Total: {{total}}%",
+      "mustBe100": "the shares must add up to 100%",
+      "updated": "Revenue split saved"
+    }
   },
   "booking": {
     "title": "Book Appointment",

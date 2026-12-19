@@ -14,7 +14,7 @@ import type {
     Client, ClientStats, ClientAnalytics,
     DashboardAnalytics,
     ServiceCategory, Service, ServiceAddon, Product,
-    Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingAddon,
+    Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingAddon, BookingWorkerShare,
     Income, IncomeWithRelations, IncomeCreateData, IncomeWorkerShare, IncomeFilters,
     ExpenseCategory, Expense, ExpenseFilters,
     Review, ReviewFilters,
@@ -57,7 +57,15 @@ interface BookingAddonRow {
 interface BookingWorkerRow {
     worker_id: number;
     is_primary?: boolean | null;
+    share_pct?: number | string | null;
 }
+
+/** Revenue split stored on the team rows; undefined unless every stylist of a shared booking has a share */
+const workerSharesFromRows = (rows: BookingWorkerRow[] | null | undefined): BookingWorkerShare[] | undefined => {
+    if (!rows || rows.length < 2) return undefined;
+    if (rows.some(row => row.share_pct === null || row.share_pct === undefined)) return undefined;
+    return rows.map(row => ({ workerId: row.worker_id, percentage: Number(row.share_pct) }));
+};
 
 interface TimeOffRow {
     id: number;
@@ -1458,7 +1466,7 @@ export class SupabaseProvider implements IDataProvider {
             *,
             client:clients(name),
             booking_services(service_id),
-            booking_workers(worker_id, is_primary),
+            booking_workers(worker_id, is_primary, share_pct),
             booking_addons(addon_id, name, price_snapshot, duration_snapshot)
         `, { count: 'exact' })
             .eq('salon_id', salonId);
@@ -1517,7 +1525,7 @@ export class SupabaseProvider implements IDataProvider {
             *,
             client:clients(name),
             booking_services(service_id),
-            booking_workers(worker_id, is_primary),
+            booking_workers(worker_id, is_primary, share_pct),
             booking_addons(addon_id, name, price_snapshot, duration_snapshot)
         `)
             .eq('id', id)
@@ -1694,6 +1702,26 @@ export class SupabaseProvider implements IDataProvider {
         if (error) throw new Error(`Failed to assign booking workers: ${error.message}`);
     }
 
+    async setBookingWorkerShares(bookingId: number, shares: BookingWorkerShare[]): Promise<void> {
+        if (shares.length === 0) {
+            const { error } = await supabase
+                .from('booking_workers')
+                .update({ share_pct: null })
+                .eq('booking_id', bookingId);
+            if (error) throw new Error(`Failed to reset the revenue split: ${error.message}`);
+            return;
+        }
+
+        for (const share of shares) {
+            const { error } = await supabase
+                .from('booking_workers')
+                .update({ share_pct: share.percentage })
+                .eq('booking_id', bookingId)
+                .eq('worker_id', share.workerId);
+            if (error) throw new Error(`Failed to save the revenue split: ${error.message}`);
+        }
+    }
+
     async removeWorkerFromBooking(bookingId: number, workerId: number): Promise<void> {
         const { error } = await supabase
             .from('booking_workers')
@@ -1702,6 +1730,13 @@ export class SupabaseProvider implements IDataProvider {
             .eq('worker_id', workerId);
 
         if (error) throw new Error(`Failed to remove worker from booking: ${error.message}`);
+
+        // The remaining shares no longer add up to 100: back to the default split
+        const { error: resetError } = await supabase
+            .from('booking_workers')
+            .update({ share_pct: null })
+            .eq('booking_id', bookingId);
+        if (resetError) throw new Error(`Failed to reset the revenue split: ${resetError.message}`);
     }
 
     async getBookingWorkers(bookingId: number): Promise<SalonWorker[]> {
@@ -2241,6 +2276,7 @@ export class SupabaseProvider implements IDataProvider {
             primaryWorkerId: db.booking_workers?.find((bw: BookingWorkerRow) => bw.is_primary)?.worker_id
                 ?? db.booking_workers?.[0]?.worker_id
                 ?? undefined,
+            workerShares: workerSharesFromRows(db.booking_workers),
             addonIds: db.booking_addons?.map((ba: BookingAddonRow) => ba.addon_id) || [],
             addons: db.booking_addons?.map((ba: BookingAddonRow) => ({
                 bookingId: db.id,

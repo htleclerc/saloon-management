@@ -915,7 +915,22 @@
       "updated": "Equipo actualizado",
       "busyHint": "No se puede añadir una estilista ya reservada en ese horario."
     },
-    "waitlist": "Lista de espera"
+    "waitlist": "Lista de espera",
+    "split": {
+      "title": "Reparto de ingresos",
+      "edit": "Cambiar el reparto",
+      "defaultHint": "Partes iguales por defecto. El reparto se reutiliza al registrar el ingreso.",
+      "customHint": "Reparto fijado por el gerente. Se reutiliza al registrar el ingreso.",
+      "equal": "Partes iguales",
+      "byHours": "Según las horas trabajadas",
+      "hoursHint": "Indica las horas trabajadas por cada estilista: los porcentajes se calculan solos.",
+      "hoursUnit": "h",
+      "hoursOf": "Horas trabajadas por {{name}}",
+      "shareOf": "Parte de {{name}} en porcentaje",
+      "total": "Total: {{total}} %",
+      "mustBe100": "las partes deben sumar 100 %",
+      "updated": "Reparto de ingresos guardado"
+    }
   },
   "booking": {
     "title": "Reservar Cita",

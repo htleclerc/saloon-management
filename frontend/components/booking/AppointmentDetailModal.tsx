@@ -21,7 +21,9 @@ import {
     FileText,
     Download
 } from "lucide-react";
-import { Booking, Service, BookingInteraction, BookingComment } from "@/types";
+import { Booking, BookingWorkerShare, Service, BookingInteraction, BookingComment } from "@/types";
+import RevenueSplitEditor from "@/components/booking/RevenueSplitEditor";
+import { orderTeam } from "@/lib/domain/rules/revenueSplitRules";
 import { QRCodeSVG } from "qrcode.react";
 import { jsPDF } from "jspdf";
 import { UserRole } from "@/context/AuthProvider";
@@ -45,6 +47,8 @@ interface AppointmentDetailModalProps {
     workersList?: { id: number; name: string }[];
     /** Replace the team of the booking (manager). Rejects with a message when a stylist is busy. */
     onUpdateWorkers?: (id: number, workerIds: number[]) => Promise<void>;
+    /** Save the revenue split of a shared booking (manager); an empty list restores equal shares */
+    onUpdateShares?: (id: number, shares: BookingWorkerShare[]) => Promise<void>;
 }
 
 export default function AppointmentDetailModal({
@@ -61,7 +65,8 @@ export default function AppointmentDetailModal({
     isAdminModified = false,
     isAdmin = false,
     workersList = [],
-    onUpdateWorkers
+    onUpdateWorkers,
+    onUpdateShares
 }: AppointmentDetailModalProps) {
     const [showFullHistory, setShowFullHistory] = useState(false);
     const [workerToAdd, setWorkerToAdd] = useState<string>("");
@@ -106,6 +111,12 @@ export default function AppointmentDetailModal({
     };
 
     const salonName = "Demo Salon"; // In a real app, this would be looked up
+
+    // Total to split: the stored one when it is a real amount (list pages pass a formatted label,
+    // older bookings have none), otherwise the catalog prices plus the add-on snapshots
+    const cataloguedTotal = (appointment.serviceIds || []).reduce((sum: number, id: number) => sum + Number(servicesList.find(s => s.id === id)?.price || 0), 0)
+        + (appointment.addons || []).reduce((sum: number, addon) => sum + Number(addon.priceSnapshot || 0), 0);
+    const bookingTotal = typeof appointment.totalPrice === "number" && appointment.totalPrice > 0 ? appointment.totalPrice : cataloguedTotal;
 
     return (
         <div
@@ -278,6 +289,22 @@ export default function AppointmentDetailModal({
                                         <Users className="w-3.5 h-3.5" />
                                         {t("appointments.manageTeam")}
                                     </button>
+                                )}
+
+                                {/* Revenue split between the stylists of a shared booking (managers only) */}
+                                {manageTeam.canView && onUpdateShares && (
+                                    <RevenueSplitEditor
+                                        key={`${appointment.id}-${orderTeam(appointment.workerIds || [], appointment.primaryWorkerId).join('-')}`}
+                                        team={orderTeam(appointment.workerIds || [], appointment.primaryWorkerId).map((wid: number) => ({
+                                            id: wid,
+                                            name: workersList.find(w => w.id === wid)?.name || `#${wid}`,
+                                        }))}
+                                        storedShares={appointment.workerShares}
+                                        total={bookingTotal}
+                                        canEdit
+                                        formatMoney={formatCurrency}
+                                        onSave={(shares) => onUpdateShares(appointment.id, shares)}
+                                    />
                                 )}
                             </div>
                         </div>

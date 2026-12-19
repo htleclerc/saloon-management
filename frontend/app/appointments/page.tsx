@@ -13,7 +13,7 @@ import { useKpiCardStyle } from "@/hooks/useKpiCardStyle";
 import { useAuth, RequirePermission } from "@/context/AuthProvider";
 import { bookingService, notificationService } from "@/lib/services";
 import { Services } from "@/lib/services";
-import { BookingStatus, Booking } from "@/types";
+import { BookingStatus, Booking, BookingWorkerShare } from "@/types";
 import { BOOKING_STATUS, BOOKING_STATUS_FILTER_OPTIONS, getBookingStatusColor, getBookingStatusLabel } from "@/lib/constants/bookingStatus";
 import { useRouter } from "next/navigation";
 import AppointmentDetailModal from "@/components/booking/AppointmentDetailModal";
@@ -406,9 +406,20 @@ export default function AppointmentsPage() {
             });
         });
         setDetailModal(prev => prev.appointment && prev.appointment.id === id
-            ? { ...prev, appointment: { ...prev.appointment, workerIds: updated.workerIds, primaryWorkerId: updated.primaryWorkerId } }
+            ? { ...prev, appointment: { ...prev.appointment, workerIds: updated.workerIds, primaryWorkerId: updated.primaryWorkerId, workerShares: updated.workerShares } }
             : prev);
         showToast(t("common.success"), t("appointments.team.updated"), "success");
+        refresh();
+    };
+
+    /** Manager sets the share of revenue of each stylist on a shared booking */
+    const handleUpdateShares = async (id: number, shares: BookingWorkerShare[]) => {
+        if (handleReadOnlyClick()) return;
+        const updated = await bookingService.setWorkerShares(id, shares);
+        setDetailModal(prev => prev.appointment && prev.appointment.id === id
+            ? { ...prev, appointment: { ...prev.appointment, workerShares: updated.workerShares } }
+            : prev);
+        showToast(t("common.success"), t("appointments.split.updated"), "success");
         refresh();
     };
 
@@ -1059,6 +1070,7 @@ export default function AppointmentsPage() {
                     servicesList={services}
                     workersList={workers.map((w: { id: number; name: string }) => ({ id: w.id, name: w.name }))}
                     onUpdateWorkers={handleUpdateWorkers}
+                    onUpdateShares={handleUpdateShares}
                     isAdmin={isAdminOrManager}
                     userRole={user?.role}
                     isAdminModified={detailModal.appointment?.isAdminModified}

@@ -941,7 +941,22 @@
       "updated": "Équipe mise à jour",
       "busyHint": "Une styliste déjà réservée sur ce créneau ne peut pas être ajoutée."
     },
-    "waitlist": "Liste d'attente"
+    "waitlist": "Liste d'attente",
+    "split": {
+      "title": "Répartition du revenu",
+      "edit": "Modifier la répartition",
+      "defaultHint": "Parts égales par défaut. La répartition est reprise à la saisie du revenu.",
+      "customHint": "Répartition fixée par le manager. Elle est reprise à la saisie du revenu.",
+      "equal": "Parts égales",
+      "byHours": "Au prorata des heures",
+      "hoursHint": "Saisissez les heures travaillées par chaque styliste : les pourcentages suivent.",
+      "hoursUnit": "h",
+      "hoursOf": "Heures travaillées par {{name}}",
+      "shareOf": "Part de {{name}} en pourcentage",
+      "total": "Total : {{total}} %",
+      "mustBe100": "le total des parts doit faire 100 %",
+      "updated": "Répartition du revenu enregistrée"
+    }
   },
   "booking": {
     "title": "Réserver un rendez-vous",
