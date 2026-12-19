@@ -81,6 +81,7 @@ jobs:
           path: |
             frontend/.next
             !frontend/.next/cache
+          include-hidden-files: true
           retention-days: 1
 
   e2e:
