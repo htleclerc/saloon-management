@@ -144,6 +144,7 @@
     "deleteError": "Échec de la suppression",
     "actionError": "L'action a échoué. Veuillez réessayer.",
     "loadError": "Échec du chargement des données",
+    "retry": "Réessayer",
     "updateSuccess": "Mis à jour avec succès",
     "updateError": "Échec de la mise à jour",
     "saveSuccess": "Enregistré avec succès",

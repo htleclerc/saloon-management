@@ -154,6 +154,7 @@
     "deleteError": "Error al eliminar",
     "actionError": "La acción falló. Por favor, inténtelo de nuevo.",
     "loadError": "Error al cargar los datos",
+    "retry": "Reintentar",
     "updateSuccess": "Actualizado correctamente",
     "updateError": "Error al actualizar",
     "saveSuccess": "Guardado correctamente",

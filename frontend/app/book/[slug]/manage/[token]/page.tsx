@@ -242,10 +242,10 @@ export default function ManageBookingPage() {
                     <section className="space-y-3">
                         {booking.canReschedule ? (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <button type="button" onClick={openReschedule} className="py-3 rounded-2xl bg-[var(--color-primary)] text-white font-bold flex items-center justify-center gap-2 shadow-md" data-testid="reschedule-button">
+                                <button type="button" onClick={openReschedule} className="py-3 rounded-2xl bg-[var(--color-primary)] text-white font-bold flex items-center justify-center gap-2 shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2" data-testid="reschedule-button">
                                     <CalendarClock className="w-5 h-5" /> {t('publicBooking.manage.reschedule')}
                                 </button>
-                                <button type="button" onClick={() => { setActionError(null); setView('cancel'); }} className="py-3 rounded-2xl bg-white border-2 border-gray-200 text-gray-800 font-bold flex items-center justify-center gap-2" data-testid="cancel-button">
+                                <button type="button" onClick={() => { setActionError(null); setView('cancel'); }} className="py-3 rounded-2xl bg-white border-2 border-gray-200 text-gray-800 font-bold flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2" data-testid="cancel-button">
                                     <XCircle className="w-5 h-5" /> {t('publicBooking.manage.cancel')}
                                 </button>
                             </div>
@@ -283,8 +283,10 @@ export default function ManageBookingPage() {
                                                     key={slot.time}
                                                     type="button"
                                                     disabled={!slot.available}
+                                                    aria-pressed={time === slot.time}
+                                                    title={slot.available ? undefined : t('publicBooking.slotUnavailable')}
                                                     onClick={() => setTime(slot.time)}
-                                                    className={`py-2 rounded-lg text-sm font-bold transition-all ${time === slot.time ? 'bg-[var(--color-primary)] text-white shadow-md' : slot.available ? 'bg-white border border-gray-200 hover:border-[var(--color-primary)] text-gray-800' : 'bg-gray-100 text-gray-300 line-through cursor-not-allowed'}`}
+                                                    className={`py-2 rounded-lg text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] ${time === slot.time ? 'bg-[var(--color-primary)] text-white shadow-md' : slot.available ? 'bg-white border border-gray-200 hover:border-[var(--color-primary)] text-gray-800' : 'bg-gray-100 border border-dashed border-gray-300 text-gray-600 line-through cursor-not-allowed'}`}
                                                 >
                                                     {slot.time}
                                                 </button>
@@ -297,8 +299,8 @@ export default function ManageBookingPage() {
                         )}
                         {actionError && <p className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700" role="alert">{actionError}</p>}
                         <div className="flex flex-col sm:flex-row gap-3">
-                            <button type="button" onClick={() => setView('details')} className="py-3 px-5 rounded-2xl bg-white border-2 border-gray-200 text-gray-800 font-bold">{t('publicBooking.manage.cancelKeep')}</button>
-                            <button type="button" disabled={!time || submitting} onClick={submitReschedule} className="flex-1 py-3 rounded-2xl bg-[var(--color-primary)] text-white font-bold disabled:opacity-40 shadow-md" data-testid="confirm-reschedule">
+                            <button type="button" onClick={() => setView('details')} className="py-3 px-5 rounded-2xl bg-white border-2 border-gray-200 text-gray-800 font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2">{t('publicBooking.manage.cancelKeep')}</button>
+                            <button type="button" disabled={!time || submitting} onClick={submitReschedule} className="flex-1 py-3 rounded-2xl bg-[var(--color-primary)] text-white font-bold disabled:opacity-40 shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2" data-testid="confirm-reschedule">
                                 {time ? t('publicBooking.manage.confirmReschedule', { date, time }) : t('publicBooking.manage.reschedule')}
                             </button>
                         </div>
@@ -314,8 +316,8 @@ export default function ManageBookingPage() {
                         </label>
                         {actionError && <p className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700" role="alert">{actionError}</p>}
                         <div className="flex flex-col sm:flex-row gap-3">
-                            <button type="button" onClick={() => setView('details')} className="flex-1 py-3 rounded-2xl bg-[var(--color-primary)] text-white font-bold shadow-md">{t('publicBooking.manage.cancelKeep')}</button>
-                            <button type="button" disabled={submitting} onClick={submitCancel} className="py-3 px-5 rounded-2xl bg-white border-2 border-red-200 text-red-700 font-bold disabled:opacity-40" data-testid="confirm-cancel">{t('publicBooking.manage.cancelConfirm')}</button>
+                            <button type="button" onClick={() => setView('details')} className="flex-1 py-3 rounded-2xl bg-[var(--color-primary)] text-white font-bold shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2">{t('publicBooking.manage.cancelKeep')}</button>
+                            <button type="button" disabled={submitting} onClick={submitCancel} className="py-3 px-5 rounded-2xl bg-white border-2 border-red-200 text-red-700 font-bold disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2" data-testid="confirm-cancel">{t('publicBooking.manage.cancelConfirm')}</button>
                         </div>
                     </section>
                 )}

@@ -495,21 +495,21 @@ export default function PublicBookingPage() {
                                     <>
                                         <p className="font-bold text-gray-900">{t('publicBooking.waitlist.title')}</p>
                                         <p className="text-sm text-gray-600">{t('publicBooking.waitlist.hint')}</p>
-                                        <button type="button" onClick={() => setWaitlistOpen(true)} className="px-4 py-2 rounded-xl bg-[var(--color-primary-light)] text-[var(--color-primary)] font-bold text-sm" data-testid="waitlist-join">{t('publicBooking.waitlist.join')}</button>
+                                        <button type="button" onClick={() => setWaitlistOpen(true)} className="px-4 py-2 rounded-xl bg-[var(--color-primary-light)] text-[var(--color-primary)] font-bold text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2" data-testid="waitlist-join">{t('publicBooking.waitlist.join')}</button>
                                     </>
                                 ) : (
                                     <>
                                         <p className="font-bold text-gray-900">{t('publicBooking.waitlist.title')}</p>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                            <input value={client.firstName} onChange={(e) => setClient({ ...client, firstName: e.target.value })} placeholder={`${t('publicBooking.firstName')} *`} className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="given-name" data-testid="waitlist-first-name" />
-                                            <input value={client.lastName} onChange={(e) => setClient({ ...client, lastName: e.target.value })} placeholder={`${t('publicBooking.lastName')} *`} className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="family-name" data-testid="waitlist-last-name" />
-                                            <input type="tel" value={client.phone} onChange={(e) => setClient({ ...client, phone: e.target.value })} placeholder={`${t('publicBooking.phone')} *`} className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="tel" data-testid="waitlist-phone" />
-                                            <input type="email" value={client.email} onChange={(e) => setClient({ ...client, email: e.target.value })} placeholder={t('publicBooking.email')} className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="email" data-testid="waitlist-email" />
+                                            <input value={client.firstName} onChange={(e) => setClient({ ...client, firstName: e.target.value })} placeholder={`${t('publicBooking.firstName')} *`} aria-label={t('publicBooking.firstName')} required className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="given-name" data-testid="waitlist-first-name" />
+                                            <input value={client.lastName} onChange={(e) => setClient({ ...client, lastName: e.target.value })} placeholder={`${t('publicBooking.lastName')} *`} aria-label={t('publicBooking.lastName')} required className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="family-name" data-testid="waitlist-last-name" />
+                                            <input type="tel" value={client.phone} onChange={(e) => setClient({ ...client, phone: e.target.value })} placeholder={`${t('publicBooking.phone')} *`} aria-label={t('publicBooking.phone')} required className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="tel" data-testid="waitlist-phone" />
+                                            <input type="email" value={client.email} onChange={(e) => setClient({ ...client, email: e.target.value })} placeholder={t('publicBooking.email')} aria-label={t('publicBooking.email')} className="p-3 rounded-xl border border-gray-200 bg-gray-50 outline-none focus:ring-2 focus:ring-[var(--color-primary)]" autoComplete="email" data-testid="waitlist-email" />
                                         </div>
                                         {waitlistError && <p className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700" role="alert">{waitlistError}</p>}
                                         <div className="flex gap-3">
-                                            <button type="button" onClick={() => setWaitlistOpen(false)} className="px-4 py-2 rounded-xl border border-gray-200 text-gray-700 font-bold text-sm">{t('publicBooking.waitlist.cancel')}</button>
-                                            <button type="button" disabled={!waitlistFormValid || waitlistSubmitting} onClick={submitWaitlist} className="px-4 py-2 rounded-xl bg-[var(--color-primary)] text-white font-bold text-sm disabled:opacity-40" data-testid="waitlist-submit">{t('publicBooking.waitlist.submit')}</button>
+                                            <button type="button" onClick={() => setWaitlistOpen(false)} className="px-4 py-2 rounded-xl border border-gray-200 text-gray-700 font-bold text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2">{t('publicBooking.waitlist.cancel')}</button>
+                                            <button type="button" disabled={!waitlistFormValid || waitlistSubmitting} onClick={submitWaitlist} className="px-4 py-2 rounded-xl bg-[var(--color-primary)] text-white font-bold text-sm disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2" data-testid="waitlist-submit">{t('publicBooking.waitlist.submit')}</button>
                                         </div>
                                     </>
                                 )}
@@ -582,7 +582,7 @@ export default function PublicBookingPage() {
                                 <p className="text-sm font-bold text-gray-800">{t('booking.terms.title')}</p>
                                 {bookingTerms.map((term, idx) => (
                                     <label key={idx} className={`flex items-start gap-3 p-3 rounded-xl border bg-white cursor-pointer ${acceptedTerms[idx] ? 'border-[var(--color-primary)]' : 'border-gray-200'}`}>
-                                        <input type="checkbox" checked={!!acceptedTerms[idx]} onChange={(e) => setAcceptedTerms(prev => prev.map((v, i) => (i === idx ? e.target.checked : v)))} className="mt-0.5 w-5 h-5 rounded border-gray-300 text-[var(--color-primary)]" />
+                                        <input type="checkbox" checked={!!acceptedTerms[idx]} onChange={(e) => setAcceptedTerms(prev => prev.map((v, i) => (i === idx ? e.target.checked : v)))} required className="mt-0.5 w-5 h-5 rounded border-gray-300 text-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-offset-1" />
                                         <span className="text-sm text-gray-800">{term}</span>
                                     </label>
                                 ))}
@@ -623,7 +623,7 @@ export default function PublicBookingPage() {
                         {returnNotice === 'cancel' && <p className="text-gray-700">{t('publicBooking.done.depositCancelledHint')}</p>}
                         <p className="text-sm text-gray-500">{t('publicBooking.done.pending')}</p>
                         {salon.phone && <p className="text-sm text-gray-700 font-semibold flex items-center justify-center gap-2"><Phone className="w-4 h-4" /> {salon.phone}</p>}
-                        <button type="button" onClick={() => window.location.href = `/book/${slug}`} className="text-sm font-bold text-[var(--color-primary)] hover:underline">{t('publicBooking.done.bookAnother')}</button>
+                        <button type="button" onClick={() => window.location.href = `/book/${slug}`} className="text-sm font-bold text-[var(--color-primary)] hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2">{t('publicBooking.done.bookAnother')}</button>
                     </section>
                 )}
             </main>
@@ -641,7 +641,7 @@ export default function PublicBookingPage() {
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                             {stepIndex > 0 && (
-                                <button type="button" onClick={goBack} className="px-4 py-3 rounded-xl border border-gray-200 font-bold text-gray-700 flex items-center gap-1" data-testid="back-button">
+                                <button type="button" onClick={goBack} className="px-4 py-3 rounded-xl border border-gray-200 font-bold text-gray-700 flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2" data-testid="back-button">
                                     <ChevronLeft className="w-4 h-4" /> {t('common.back')}
                                 </button>
                             )}
@@ -649,7 +649,7 @@ export default function PublicBookingPage() {
                                 type="button"
                                 onClick={step === 'details' ? submit : goNext}
                                 disabled={!canContinue()}
-                                className="px-5 py-3 rounded-xl bg-[var(--color-primary)] text-white font-bold flex items-center gap-1 disabled:opacity-40"
+                                className="px-5 py-3 rounded-xl bg-[var(--color-primary)] text-white font-bold flex items-center gap-1 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2"
                                 data-testid="next-button"
                             >
                                 {step === 'details'

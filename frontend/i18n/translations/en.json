@@ -154,6 +154,7 @@
     "deleteError": "Failed to delete",
     "actionError": "Action failed. Please try again.",
     "loadError": "Failed to load data",
+    "retry": "Retry",
     "updateSuccess": "Updated successfully",
     "updateError": "Failed to update",
     "saveSuccess": "Saved successfully",

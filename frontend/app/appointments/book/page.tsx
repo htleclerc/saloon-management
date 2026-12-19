@@ -1282,9 +1282,10 @@ function BookAppointmentContent() {
                                                 type="checkbox"
                                                 checked={!!acceptedTerms[idx]}
                                                 onChange={(e) => setAcceptedTerms(prev => prev.map((v, i) => (i === idx ? e.target.checked : v)))}
-                                                className="mt-0.5 w-5 h-5 rounded border-gray-300 text-[var(--color-primary)] focus:ring-[var(--color-primary)]"
+                                                required
+                                                className="mt-0.5 w-5 h-5 rounded border-gray-300 text-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-offset-1"
                                             />
-                                            <span className="text-sm text-gray-800">{term} <span className="text-red-500">*</span></span>
+                                            <span className="text-sm text-gray-800">{term} <span className="text-red-500" aria-hidden="true">*</span></span>
                                         </label>
                                     ))}
                                     {!allTermsAccepted && <p className="text-xs text-gray-500">{t('booking.terms.required')}</p>}
