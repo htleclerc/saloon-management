@@ -45,11 +45,11 @@ describe('InvoiceService', () => {
         mockClick = vi.fn();
         mockLink = { href: '', download: '', click: mockClick };
 
-        global.URL.createObjectURL = mockCreateObjectURL;
-        global.URL.revokeObjectURL = mockRevokeObjectURL;
+        global.URL.createObjectURL = mockCreateObjectURL as unknown as typeof URL.createObjectURL;
+        global.URL.revokeObjectURL = mockRevokeObjectURL as unknown as typeof URL.revokeObjectURL;
         vi.spyOn(document, 'createElement').mockReturnValue(mockLink as unknown as HTMLElement);
-        vi.spyOn(document.body, 'appendChild').mockImplementation(mockAppendChild);
-        vi.spyOn(document.body, 'removeChild').mockImplementation(mockRemoveChild);
+        vi.spyOn(document.body, 'appendChild').mockImplementation(mockAppendChild as unknown as typeof document.body.appendChild);
+        vi.spyOn(document.body, 'removeChild').mockImplementation(mockRemoveChild as unknown as typeof document.body.removeChild);
     });
 
     it('should generate a PDF invoice with correct content', () => {
