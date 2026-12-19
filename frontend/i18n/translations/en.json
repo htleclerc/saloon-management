@@ -2551,6 +2551,7 @@
     "afternoon": "Afternoon",
     "closedDay": "The salon is closed on this day. Please pick another date.",
     "noSlot": "No slot left on this day for this duration. Please pick another date.",
+    "slotUnavailable": "Unavailable slot",
     "yourDetails": "Your details",
     "firstName": "First name",
     "lastName": "Last name",

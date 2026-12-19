@@ -2551,6 +2551,7 @@
     "afternoon": "Tarde",
     "closedDay": "El salón está cerrado ese día. Elige otra fecha.",
     "noSlot": "No quedan horarios ese día para esta duración. Elige otra fecha.",
+    "slotUnavailable": "Horario no disponible",
     "yourDetails": "Tus datos",
     "firstName": "Nombre",
     "lastName": "Apellido",

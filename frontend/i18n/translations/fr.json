@@ -2551,6 +2551,7 @@
     "afternoon": "Après-midi",
     "closedDay": "Le salon est fermé ce jour-là. Choisissez une autre date.",
     "noSlot": "Plus de créneau ce jour-là pour cette durée. Choisissez une autre date.",
+    "slotUnavailable": "Créneau indisponible",
     "yourDetails": "Vos coordonnées",
     "firstName": "Prénom",
     "lastName": "Nom",

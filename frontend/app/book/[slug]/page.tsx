@@ -412,7 +412,8 @@ export default function PublicBookingPage() {
                             <button
                                 type="button"
                                 onClick={() => setSelectedWorkerId(undefined)}
-                                className={`p-4 rounded-2xl border-2 bg-white text-center transition-all ${selectedWorkerId === undefined ? 'border-[var(--color-primary)] shadow-md' : 'border-gray-100 hover:border-[var(--color-primary-light)]'}`}
+                                aria-pressed={selectedWorkerId === undefined}
+                                className={`p-4 rounded-2xl border-2 bg-white text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] ${selectedWorkerId === undefined ? 'border-[var(--color-primary)] shadow-md' : 'border-gray-100 hover:border-[var(--color-primary-light)]'}`}
                             >
                                 <span className="w-14 h-14 mx-auto rounded-full bg-gray-100 flex items-center justify-center text-gray-500 mb-2"><Users className="w-6 h-6" /></span>
                                 <span className="block font-bold text-gray-900 text-sm">{t('publicBooking.anyStylist')}</span>
@@ -423,7 +424,8 @@ export default function PublicBookingPage() {
                                     key={worker.id}
                                     type="button"
                                     onClick={() => setSelectedWorkerId(worker.id)}
-                                    className={`p-4 rounded-2xl border-2 bg-white text-center transition-all ${selectedWorkerId === worker.id ? 'border-[var(--color-primary)] shadow-md' : 'border-gray-100 hover:border-[var(--color-primary-light)]'}`}
+                                    aria-pressed={selectedWorkerId === worker.id}
+                                    className={`p-4 rounded-2xl border-2 bg-white text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] ${selectedWorkerId === worker.id ? 'border-[var(--color-primary)] shadow-md' : 'border-gray-100 hover:border-[var(--color-primary-light)]'}`}
                                 >
                                     {worker.avatarUrl
                                         ? <img src={worker.avatarUrl} alt="" className="w-14 h-14 mx-auto rounded-full object-cover mb-2" />
@@ -468,8 +470,10 @@ export default function PublicBookingPage() {
                                                         key={slot.time}
                                                         type="button"
                                                         disabled={!slot.available}
+                                                        aria-pressed={time === slot.time}
+                                                        title={slot.available ? undefined : t('publicBooking.slotUnavailable')}
                                                         onClick={() => setTime(slot.time)}
-                                                        className={`py-2 rounded-lg text-sm font-bold transition-all ${time === slot.time ? 'bg-[var(--color-primary)] text-white shadow-md' : slot.available ? 'bg-white border border-gray-200 hover:border-[var(--color-primary)] text-gray-800' : 'bg-gray-100 text-gray-300 line-through cursor-not-allowed'}`}
+                                                        className={`py-2 rounded-lg text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] ${time === slot.time ? 'bg-[var(--color-primary)] text-white shadow-md' : slot.available ? 'bg-white border border-gray-200 hover:border-[var(--color-primary)] text-gray-800' : 'bg-gray-100 border border-dashed border-gray-300 text-gray-600 line-through cursor-not-allowed'}`}
                                                     >
                                                         {slot.time}
                                                     </button>
