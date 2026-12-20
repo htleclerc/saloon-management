@@ -66,6 +66,9 @@ export interface Salon {
     updatedBy: string;
 }
 
+/** How the online booking deposit is computed */
+export type DepositType = 'none' | 'fixed' | 'percent';
+
 export interface SalonSettings {
     id: number;
     salonId: number;
@@ -73,6 +76,16 @@ export interface SalonSettings {
     bookingAdvanceDays: number;
     bookingSlotDuration: number;
     requireClientApproval: boolean;
+    /** Deposit required to confirm an online booking */
+    depositType?: DepositType;
+    /** Fixed amount (salon currency) or percentage of the total depending on depositType */
+    depositValue?: number;
+    /** Statements the client must accept before booking (intake rules) */
+    bookingTerms?: string[];
+    /** When false, managers do not see income, expenses and reports (default true) */
+    managersCanViewFinances?: boolean;
+    /** Minimum notice (hours) for a client to cancel or reschedule from the public link (default 24) */
+    cancellationHours?: number;
     sendEmailConfirmations: boolean;
     sendSmsReminders: boolean;
     tipsEnabled: boolean;
@@ -81,6 +94,12 @@ export interface SalonSettings {
     defaultWorkerSharePct: number;
     vatRate?: number;  // VAT/Tax percentage for invoicing (0-100)
     openingHours: OpeningHours[];
+    customPermissions?: Record<string, Record<string, boolean>> | null;
+    emailConfig?: {
+        brevoApiKey?: string;
+        senderEmail?: string;
+        senderName?: string;
+    } | null;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -183,6 +202,8 @@ export interface Client {
     updatedAt: Date;
     createdBy: string;
     updatedBy: string;
+    referralCode?: string;
+    referredByClientId?: number;
 }
 
 // Calculated stats (from client_stats view)
@@ -232,6 +253,55 @@ export interface Service {
     updatedBy: string;
 }
 
+/**
+ * Service add-on (option): an extra the client can add to a service
+ * (e.g. "Lower back length", "Wash + blow dry").
+ * Defined once per salon, then attached to one or more services.
+ */
+export interface ServiceAddon {
+    id: number;
+    salonId: number;
+    name: string;
+    description?: string;
+    extraPrice: number;      // Added to the service price
+    extraDuration: number;   // Added to the service duration (minutes)
+    displayOrder: number;
+    isActive: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+    createdBy: string;
+    updatedBy: string;
+}
+
+/** Add-on selected on a booking, with price/duration frozen at booking time */
+export interface BookingAddon {
+    bookingId: number;
+    addonId: number;
+    name: string;
+    priceSnapshot: number;
+    durationSnapshot: number;
+}
+
+/** A single line of a booking quote (service or add-on) */
+export interface BookingQuoteLine {
+    kind: 'service' | 'addon';
+    id: number;
+    name: string;
+    price: number;
+    duration: number;
+}
+
+/** Totals computed for a set of services and add-ons */
+export interface BookingTotals {
+    lines: BookingQuoteLine[];
+    basePrice: number;
+    addonPrice: number;
+    totalPrice: number;
+    baseDuration: number;
+    addonDuration: number;
+    totalDuration: number;
+}
+
 export interface Product {
     id: number;
     salonId: number;
@@ -266,6 +336,76 @@ export type BookingStatus =
     | 'Rescheduled'
     | 'Closed';
 
+/** Deposit lifecycle on a booking */
+export type DepositStatus = 'none' | 'pending' | 'paid' | 'refunded' | 'failed';
+
+// ============================================================
+// WAITLIST
+// ============================================================
+
+export type WaitlistStatus = 'waiting' | 'contacted' | 'booked' | 'cancelled';
+
+/** A client who wanted a day with no free slot and asked to be called back */
+export interface WaitlistEntry {
+    id: number;
+    salonId: number;
+    clientId?: number;
+    clientName: string;
+    clientPhone: string;
+    clientEmail?: string;
+    preferredDate: string;   // YYYY-MM-DD
+    workerId?: number;       // Requested stylist, if any
+    serviceIds: number[];
+    addonIds: number[];
+    duration: number;        // minutes, services + add-ons
+    totalPrice: number;
+    notes?: string;
+    status: WaitlistStatus;
+    bookingId?: number;      // Booking created when the client got a slot
+    createdAt: Date;
+    updatedAt: Date;
+    createdBy: string;
+    updatedBy: string;
+}
+
+export type WaitlistEntryCreateData = Omit<WaitlistEntry, 'id' | 'createdAt' | 'updatedAt' | 'status' | 'createdBy' | 'updatedBy'> & {
+    status?: WaitlistStatus;
+    createdBy?: string;
+};
+
+/** Time off of a stylist (holiday, sick leave, training...) */
+export type TimeOffStatus = 'pending' | 'approved' | 'rejected';
+
+export interface WorkerTimeOff {
+    id: number;
+    salonId: number;
+    workerId: number;
+    startDate: string;       // YYYY-MM-DD, inclusive
+    endDate: string;         // YYYY-MM-DD, inclusive
+    reason?: string;
+    status: TimeOffStatus;
+    /** Note left by the manager when deciding */
+    decisionNote?: string;
+    createdAt: Date;
+    updatedAt: Date;
+    createdBy: string;
+    updatedBy: string;
+}
+
+export type WorkerTimeOffCreateData = Omit<WorkerTimeOff, 'id' | 'createdAt' | 'updatedAt' | 'status' | 'createdBy' | 'updatedBy' | 'decisionNote'> & {
+    status?: TimeOffStatus;
+    createdBy?: string;
+};
+
+export interface TimeOffFilters {
+    workerId?: number;
+    status?: TimeOffStatus;
+    /** Keep entries ending on or after this date */
+    from?: string;
+    /** Keep entries starting on or before this date */
+    to?: string;
+}
+
 export interface Booking {
     id: number;
     salonId: number;
@@ -278,11 +418,22 @@ export interface Booking {
     notes?: string;
     incomeId?: number;
     isSensitive: boolean;  // Conflict warning
+    totalPrice?: number;        // Services + add-ons at booking time
+    depositAmount?: number;     // Deposit required (0 when none)
+    depositStatus?: DepositStatus;
+    depositReference?: string;  // Payment provider reference (checkout session, intent...)
+    termsAcceptedAt?: Date;     // When the client accepted the salon booking terms
+    manageToken?: string;       // Secret token of the client self-service link
+    cancelledAt?: Date;
+    cancellationReason?: string;
     clientName?: string;   // Joined field
     clientPhone?: string;  // Joined field from Client
     clientEmail?: string;  // Joined field from Client
     serviceIds?: number[]; // Junction field ids
     workerIds?: number[];  // Junction field ids
+    primaryWorkerId?: number; // Stylist booked first; others are assistants added by the manager
+    addonIds?: number[];   // Selected add-on ids
+    addons?: BookingAddon[]; // Add-on snapshots (name, price, duration at booking time)
     interactionHistory?: BookingInteraction[];  // Audit trail
     comments?: BookingComment[];  // Internal staff comments
     createdAt: Date;
@@ -325,6 +476,12 @@ export interface BookingCreateData {
     notes?: string;
     workerIds: number[];  // Will create junction records
     serviceIds: number[];  // Will create junction records
+    addonIds?: number[];  // Selected add-ons (snapshots created from the catalog)
+    collectDeposit?: boolean;  // Online booking by a client: apply the salon deposit rule
+    termsAccepted?: boolean;   // Client accepted the salon booking terms
+    totalPrice?: number;       // Filled by BookingService from services + add-ons
+    depositAmount?: number;    // Filled by BookingService from the salon rule
+    depositStatus?: DepositStatus;
     clientName?: string;  // For new clients
     isSensitive?: boolean;  // Flag for conflicting bookings
     clientPhone?: string; // For new clients
@@ -506,6 +663,61 @@ export interface PromoCode {
     updatedAt: Date;
     createdBy: string;
     updatedBy: string;
+}
+
+// ============================================================
+// REFERRALS
+// ============================================================
+
+export interface ReferralSettings {
+    id: number;
+    salonId: number;
+    isActive: boolean;
+    referrerRewardType: 'percentage' | 'fixed';
+    referrerRewardValue: number;
+    referredRewardType: 'percentage' | 'fixed';
+    referredRewardValue: number;
+    maxReferralsPerClient: number | null;
+    rewardExpiryDays: number;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+export type ReferralStatus = 'pending' | 'completed' | 'expired' | 'cancelled';
+
+export interface Referral {
+    id: number;
+    salonId: number;
+    referrerClientId: number;
+    referredClientId: number;
+    referralCode: string;
+    status: ReferralStatus;
+    referrerPromoCodeId: number | null;
+    referredPromoCodeId: number | null;
+    referrerRewardUsed: boolean;
+    referredRewardUsed: boolean;
+    completedAt: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+export interface ReferralWithRelations extends Referral {
+    referrerClient?: Client;
+    referredClient?: Client;
+    referrerPromoCode?: PromoCode;
+    referredPromoCode?: PromoCode;
+}
+
+export interface ReferralStats {
+    totalReferrals: number;
+    completedReferrals: number;
+    pendingReferrals: number;
+    totalRewardsGiven: number;
+    topReferrers: Array<{
+        clientId: number;
+        clientName: string;
+        referralCount: number;
+    }>;
 }
 
 // ============================================================

@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:force": "rimraf .next && next dev",
+    "dev:clean": "rimraf .next node_modules/.cache && next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -14,7 +16,11 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e:ui": "playwright test --ui",
+    "lint:ci": "node scripts/ci/lint-ratchet.mjs",
+    "lint:baseline": "node scripts/ci/lint-ratchet.mjs --update",
+    "test:e2e:ci": "playwright test --reporter=github,html",
+    "ci": "npm run lint:ci && npm run type-check && npm run test"
   },
   "dependencies": {
     "@getbrevo/brevo": "^5.0.1",

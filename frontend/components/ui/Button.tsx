@@ -9,6 +9,8 @@ interface ButtonProps {
     disabled?: boolean;
     type?: "button" | "submit" | "reset";
     title?: string;
+    "aria-label"?: string;
+    "data-testid"?: string;
 }
 
 export default function Button({
@@ -20,6 +22,8 @@ export default function Button({
     disabled = false,
     type = "button",
     title,
+    "aria-label": ariaLabel,
+    "data-testid": testId,
 }: ButtonProps) {
     const baseClasses = "font-semibold rounded-lg transition-all duration-200 flex items-center justify-center gap-2";
 
@@ -44,6 +48,8 @@ export default function Button({
             onClick={onClick}
             disabled={disabled}
             title={title}
+            aria-label={ariaLabel}
+            data-testid={testId}
             className={`${baseClasses} ${variantClasses[variant]} ${sizeClasses[size]} ${className} ${disabled ? "opacity-50 cursor-not-allowed" : ""
                 }`}
         >

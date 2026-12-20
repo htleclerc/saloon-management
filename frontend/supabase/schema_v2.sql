@@ -96,6 +96,12 @@ CREATE TABLE salon_settings (
     tips_distribution_rule VARCHAR(50) DEFAULT 'EQUAL_ALL',
     default_worker_share_pct INTEGER DEFAULT 40,
     opening_hours JSONB DEFAULT '[]'::jsonb,
+    -- Online booking deposit rule and intake terms (migrations/20261018_booking_deposit.sql)
+    deposit_type VARCHAR(10) NOT NULL DEFAULT 'none' CHECK (deposit_type IN ('none', 'fixed', 'percent')),
+    deposit_value NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (deposit_value >= 0),
+    booking_terms JSONB NOT NULL DEFAULT '[]'::jsonb,
+    managers_can_view_finances BOOLEAN NOT NULL DEFAULT TRUE, -- migrations/20261019_booking_team.sql
+    cancellation_hours INTEGER NOT NULL DEFAULT 24 CHECK (cancellation_hours >= 0), -- migrations/20261020_public_booking_manage_waitlist.sql
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -250,6 +256,16 @@ CREATE TABLE bookings (
     notes TEXT,
     income_id BIGINT, -- Will be set after payment
     is_sensitive BOOLEAN DEFAULT FALSE,
+    -- Price snapshot and deposit tracking (migrations/20261018_booking_deposit.sql)
+    total_price NUMERIC(10,2),
+    deposit_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+    deposit_status VARCHAR(20) NOT NULL DEFAULT 'none' CHECK (deposit_status IN ('none', 'pending', 'paid', 'refunded', 'failed')),
+    deposit_reference TEXT,
+    terms_accepted_at TIMESTAMPTZ,
+    -- Client self-service link and cancellation (migrations/20261020_public_booking_manage_waitlist.sql)
+    manage_token UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
+    cancelled_at TIMESTAMPTZ,
+    cancellation_reason TEXT,
     created_by VARCHAR(100),
     updated_by VARCHAR(100),
     is_active BOOLEAN DEFAULT TRUE,
@@ -267,7 +283,79 @@ CREATE TABLE booking_services (
 CREATE TABLE booking_workers (
     booking_id BIGINT REFERENCES bookings(id) ON DELETE CASCADE,
     worker_id BIGINT REFERENCES workers(id) ON DELETE CASCADE,
+    is_primary BOOLEAN NOT NULL DEFAULT FALSE, -- stylist booked first (migrations/20261019_booking_team.sql)
     PRIMARY KEY (booking_id, worker_id)
+);
+
+-- Service add-ons (see migrations/20261017_service_addons.sql)
+CREATE TABLE service_addons (
+    id BIGSERIAL PRIMARY KEY,
+    salon_id BIGINT NOT NULL REFERENCES salons(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    extra_price DECIMAL(10,2) NOT NULL DEFAULT 0 CHECK (extra_price >= 0),
+    extra_duration INTEGER NOT NULL DEFAULT 0 CHECK (extra_duration >= 0), -- minutes
+    display_order INTEGER NOT NULL DEFAULT 0,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_by VARCHAR(100),
+    updated_by VARCHAR(100),
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE service_addon_links (
+    service_id BIGINT NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+    addon_id BIGINT NOT NULL REFERENCES service_addons(id) ON DELETE CASCADE,
+    PRIMARY KEY (service_id, addon_id)
+);
+
+CREATE TABLE booking_addons (
+    booking_id BIGINT NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+    addon_id BIGINT NOT NULL REFERENCES service_addons(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    price_snapshot DECIMAL(10,2) NOT NULL DEFAULT 0,
+    duration_snapshot INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (booking_id, addon_id)
+);
+
+-- Waitlist for days without a free slot (migrations/20261020_public_booking_manage_waitlist.sql)
+CREATE TABLE booking_waitlist (
+    id BIGSERIAL PRIMARY KEY,
+    salon_id BIGINT NOT NULL REFERENCES salons(id) ON DELETE CASCADE,
+    client_id BIGINT REFERENCES clients(id) ON DELETE SET NULL,
+    client_name VARCHAR(255) NOT NULL,
+    client_phone VARCHAR(50) NOT NULL,
+    client_email VARCHAR(255),
+    preferred_date DATE NOT NULL,
+    worker_id BIGINT REFERENCES workers(id) ON DELETE SET NULL,
+    service_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    addon_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    duration INTEGER NOT NULL DEFAULT 0,
+    total_price NUMERIC(10,2) NOT NULL DEFAULT 0,
+    notes TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'contacted', 'booked', 'cancelled')),
+    booking_id BIGINT REFERENCES bookings(id) ON DELETE SET NULL,
+    created_by VARCHAR(100),
+    updated_by VARCHAR(100),
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Stylist time off (approved entries remove the stylist from the planning and online availability)
+CREATE TABLE worker_time_off (
+    id BIGSERIAL PRIMARY KEY,
+    salon_id BIGINT NOT NULL REFERENCES salons(id) ON DELETE CASCADE,
+    worker_id BIGINT NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    reason TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'approved' CHECK (status IN ('pending', 'approved', 'rejected')),
+    decision_note TEXT,
+    created_by VARCHAR(100),
+    updated_by VARCHAR(100),
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
+    CONSTRAINT worker_time_off_dates CHECK (end_date >= start_date)
 );
 
 -- Financials

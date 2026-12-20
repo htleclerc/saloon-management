@@ -8,6 +8,12 @@ export type EmailTemplateId =
     | "appointment-reminder"
     | "service-complete"
     | "invoice"
+    | "booking-received"
+    | "booking-confirmed"
+    | "booking-cancelled"
+    | "booking-rescheduled"
+    | "booking-new-salon"
+    | "waitlist-received"
     | "test";
 
 export type EmailLocale = "en" | "fr" | "es";
@@ -24,6 +30,12 @@ export interface EmailSendRequest {
     params: Record<string, string | number | boolean>;
     replyTo?: EmailRecipient;
     senderName?: string;
+    /** Per-salon Brevo config override (loaded from salon_settings.email_config) */
+    salonEmailConfig?: {
+        brevoApiKey?: string;
+        senderEmail?: string;
+        senderName?: string;
+    };
 }
 
 export interface EmailSendResult {
@@ -47,6 +59,12 @@ export const EmailSendRequestSchema = z.object({
         "appointment-reminder",
         "service-complete",
         "invoice",
+        "booking-received",
+        "booking-confirmed",
+        "booking-cancelled",
+        "booking-rescheduled",
+        "booking-new-salon",
+        "waitlist-received",
         "test",
     ]),
     locale: z.enum(["en", "fr", "es"]).default("en"),

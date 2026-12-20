@@ -5,11 +5,16 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
-import { ArrowLeft, ArrowRight, Calendar, Clock, User, Check, X, Plus, Search, Scissors, Heart, AlertCircle, HelpCircle, ChevronRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Calendar, Clock, User, Check, X, Plus, Search, Scissors, Heart, AlertCircle, HelpCircle, ChevronRight, Layers } from "lucide-react";
 
 // Local services array removed in favor of ServiceProvider
 import { serviceService, salonService, workerService, clientService } from "@/lib/services";
-import type { Salon, SalonWorker, Client } from "@/types";
+import type { Salon, SalonWorker, Client, ServiceAddon, SalonSettings, Booking } from "@/types";
+import { calculateBookingTotals, calculateDeposit, formatDurationMinutes } from "@/lib/domain/rules/pricingRules";
+import ServiceAddonPicker from "@/components/services/ServiceAddonPicker";
+import { bookingService } from "@/lib/services";
+import { useDataMode } from "@/context/DataModeProvider";
+import { requestDepositCheckout } from "@/lib/payment/depositClient";
 
 interface DisplayWorker extends SalonWorker {
     rating: number;
@@ -46,6 +51,12 @@ function BookAppointmentContent() {
     const [selectedSalon, setSelectedSalon] = useState<any>(null);
     const [selectedServices, setSelectedServices] = useState<any[]>([]);
     const [selectedWorkers, setSelectedWorkers] = useState<any[]>([]);
+    const [availableAddons, setAvailableAddons] = useState<ServiceAddon[]>([]);
+    const [selectedAddonIds, setSelectedAddonIds] = useState<number[]>([]);
+    const [salonSettings, setSalonSettings] = useState<SalonSettings | null>(null);
+    const [acceptedTerms, setAcceptedTerms] = useState<boolean[]>([]);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const { mode: dataMode } = useDataMode();
     const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
     const [selectedTime, setSelectedTime] = useState("");
     const [anyProfessional, setAnyProfessional] = useState(true); // Default: any professional is selected
@@ -178,6 +189,96 @@ function BookAppointmentContent() {
     // Virtual "Other" Service ID for UI handling
     const OTHER_SERVICE_ID = 9999;
 
+    // Load the extras offered on the selected services; drop selections that are no longer offered
+    const selectedServiceKey = selectedServices
+        .map(s => s.id)
+        .filter(id => typeof id === 'number' && id !== OTHER_SERVICE_ID)
+        .sort((a, b) => a - b)
+        .join(',');
+
+    useEffect(() => {
+        const ids = selectedServiceKey ? selectedServiceKey.split(',').map(Number) : [];
+        let cancelled = false;
+        const load = ids.length === 0
+            ? Promise.resolve([] as ServiceAddon[])
+            : serviceService.getAddonsForServices(ids, true);
+        load
+            .then(addons => {
+                if (cancelled) return;
+                setAvailableAddons(addons);
+                setSelectedAddonIds(prev => prev.filter(id => addons.some(a => a.id === id)));
+            })
+            .catch(err => {
+                console.error("Failed to load service add-ons", err);
+                if (!cancelled) setAvailableAddons([]);
+            });
+        return () => { cancelled = true; };
+    }, [selectedServiceKey]);
+
+    const selectedAddons = useMemo(
+        () => availableAddons.filter(a => selectedAddonIds.includes(a.id)),
+        [availableAddons, selectedAddonIds]
+    );
+
+    // Live totals (services + extras). Custom "Other" service has no price/duration yet.
+    const totals = useMemo(() => calculateBookingTotals(
+        selectedServices.filter(s => typeof s.id === 'number' && s.id !== OTHER_SERVICE_ID),
+        selectedAddons
+    ), [selectedServices, selectedAddons]);
+    const hasCustomService = selectedServices.some(s => s.id === OTHER_SERVICE_ID);
+    const bookingDuration = totals.totalDuration > 0 ? totals.totalDuration : 60;
+
+    // Salon booking rules (deposit, terms) for the selected salon
+    const selectedSalonId = selectedSalon?.id ? Number(selectedSalon.id) : 0;
+    useEffect(() => {
+        let cancelled = false;
+        const load = selectedSalonId
+            ? salonService.getSettings(selectedSalonId)
+            : Promise.resolve(null as SalonSettings | null);
+        load
+            .then(settings => {
+                if (cancelled) return;
+                setSalonSettings(settings);
+                setAcceptedTerms((settings?.bookingTerms || []).map(() => false));
+            })
+            .catch(err => {
+                console.error("Failed to load salon settings", err);
+                if (!cancelled) setSalonSettings(null);
+            });
+        return () => { cancelled = true; };
+    }, [selectedSalonId]);
+
+    const bookingTerms = useMemo(() => salonSettings?.bookingTerms || [], [salonSettings]);
+    const allTermsAccepted = bookingTerms.length === 0 || bookingTerms.every((_, i) => acceptedTerms[i]);
+    // Deposit applies to online bookings made by the client
+    const depositAmount = isClient && !isEditMode ? calculateDeposit(totals.totalPrice, salonSettings) : 0;
+
+    /**
+     * Start the deposit payment for a freshly created booking.
+     * Demo data mode (localStorage) simulates a paid deposit; otherwise a checkout session is requested.
+     */
+    const startDepositPayment = async (booking: Booking) => {
+        if (dataMode === 'demo-local') {
+            await bookingService.markDeposit(booking.id, 'paid', 'DEMO');
+            showToast(t("common.success"), t("booking.deposit.demoPaid", { amount: formatCurrency(depositAmount) }), "success");
+            router.push("/appointments");
+            return;
+        }
+        const result = await requestDepositCheckout(booking.id);
+        if (result.kind === 'redirect') {
+            window.location.href = result.url;
+            return;
+        }
+        if (result.kind === 'demo') {
+            await bookingService.markDeposit(booking.id, 'paid', 'DEMO');
+            showToast(t("common.success"), t("booking.deposit.demoPaid", { amount: formatCurrency(depositAmount) }), "success");
+            router.push("/appointments");
+            return;
+        }
+        showToast(t("common.warning"), result.message || t("booking.deposit.paymentUnavailable"), "warning");
+        router.push("/appointments");
+    };
+
     // Derive favorites from booking history
     const favoriteSalonIds = useMemo(() => {
         return Array.from(new Set(bookings
@@ -266,17 +367,15 @@ function BookAppointmentContent() {
         );
     }, [clientSearch, existingClients]);
 
-    // Automatic salon selection for admins
+    // Automatic salon selection for admins, and for clients when the owner has a single salon
     useEffect(() => {
-        if (isAdmin && !selectedSalon && salons.length > 0) {
+        if (!selectedSalon && salons.length > 0 && (isAdmin || (isClient && salons.length === 1))) {
             setSelectedSalon(salons[0]);
         }
-    }, [isAdmin, selectedSalon, salons]);
+    }, [isAdmin, isClient, selectedSalon, salons]);
 
     const handleNext = () => {
-        if (step === 2 && isClient) {
-            setStep(4); // Skip Workers for clients
-        } else if (step === 0 && !isClient) {
+        if (step === 0 && !isClient) {
             setStep(2); // Skip Salon for Admin/Workers
         } else if (step < 5) {
             setStep(step + 1);
@@ -284,9 +383,7 @@ function BookAppointmentContent() {
     };
 
     const handleBack = () => {
-        if (step === 4 && isClient) {
-            setStep(2); // Skip Workers for clients
-        } else if (step === 2 && !isClient) {
+        if (step === 2 && !isClient) {
             setStep(0); // Skip Salon back to Client for Admin
         } else if (step > (isClient ? 1 : 0)) {
             setStep(step - 1);
@@ -333,6 +430,7 @@ function BookAppointmentContent() {
 
                 const selectedWrks = workers.filter(w => (bookingToEdit.workerIds || []).includes(w.id));
                 setSelectedWorkers(selectedWrks);
+                setSelectedAddonIds(bookingToEdit.addonIds || []);
 
                 setSelectedDate(bookingToEdit.date);
                 setSelectedTime(bookingToEdit.time);
@@ -385,25 +483,14 @@ function BookAppointmentContent() {
             case 2: return selectedServices.length > 0 && (selectedServices.find(s => s.id === 7) ? serviceDetails.trim() !== "" : true);
             case 3: return anyProfessional || selectedWorkers.length > 0; // "Any Professional" is a valid choice
             case 4: return selectedDate !== "" && selectedTime !== "";
-            case 5: return true;
+            case 5: return !isSubmitting && (!isClient || isEditMode || allTermsAccepted);
             default: return false;
         }
     };
 
     const handleSubmit = () => {
         if (handleReadOnlyClick()) return;
-        const totalDuration = selectedServices.reduce((sum, s) => {
-            let mins = 60;
-            if (s.duration) {
-                const durationStr = String(s.duration).toLowerCase();
-                if (durationStr.includes('hour')) {
-                    mins = (parseInt(durationStr) || 1) * 60;
-                } else {
-                    mins = parseInt(durationStr) || 60;
-                }
-            }
-            return sum + mins;
-        }, 0);
+        const totalDuration = bookingDuration;
 
         if (isEditMode) {
             const editId = searchParams.get("edit");
@@ -414,6 +501,7 @@ function BookAppointmentContent() {
                     clientName: clientInfo.name,
                     serviceIds: selectedServices.map(s => s.id),
                     workerIds: selectedWorkers.map(w => w.id),
+                    addonIds: selectedAddonIds,
                     date: selectedDate,
                     time: selectedTime,
                     duration: totalDuration,
@@ -447,23 +535,34 @@ function BookAppointmentContent() {
                 }
 
                 try {
-                    await addBooking({
+                    setIsSubmitting(true);
+                    const created = await addBooking({
                         salonId: Number(selectedSalon?.id || urlSalonId || 1),
                         clientId: clientId,
                         clientName: clientName,
                         serviceIds: selectedServices.map(s => s.id),
                         workerIds: selectedWorkers.map(w => w.id),
+                        addonIds: selectedAddonIds,
                         date: selectedDate,
                         time: selectedTime,
                         duration: totalDuration,
                         status: (isClient ? 'Pending' : 'Confirmed') as BookingStatus,
-                        notes: bookingComment || undefined
+                        notes: bookingComment || undefined,
+                        totalPrice: hasCustomService ? undefined : totals.totalPrice,
+                        collectDeposit: isClient,
+                        termsAccepted: isClient && bookingTerms.length > 0
                     });
                     showToast(t("common.success"), t("booking.createSuccess"), "success");
+                    if (isClient && (created.depositAmount || 0) > 0) {
+                        await startDepositPayment(created);
+                        return;
+                    }
                     router.push("/appointments");
                 } catch (err: any) {
                     console.error("Failed to create booking:", err);
                     showToast(t("common.error"), err.message || t("booking.clientCreateFailed"), "error");
+                } finally {
+                    setIsSubmitting(false);
                 }
             };
 
@@ -479,18 +578,7 @@ function BookAppointmentContent() {
         const editId = searchParams.get("edit");
         if (!editId || !isEditMode) return;
 
-        const totalDuration = selectedServices.reduce((sum, s) => {
-            let mins = 60;
-            if (s.duration) {
-                const durationStr = String(s.duration).toLowerCase();
-                if (durationStr.includes('hour')) {
-                    mins = (parseInt(durationStr) || 1) * 60;
-                } else {
-                    mins = parseInt(durationStr) || 60;
-                }
-            }
-            return sum + mins;
-        }, 0);
+        const totalDuration = bookingDuration;
 
         updateBooking(parseInt(editId), {
             salonId: selectedSalon?.id || urlSalonId || "tenant_1",
@@ -498,6 +586,7 @@ function BookAppointmentContent() {
             clientName: clientInfo.name,
             // Client email/phone are not stored on booking directly in this schema, assumed handled by backend or separate update
             serviceIds: selectedServices.map(s => s.id),
+            addonIds: selectedAddonIds,
             notes: serviceDetails, // Mapped custom details to notes
             workerIds: selectedWorkers.map(w => w.id),
             date: selectedDate,
@@ -551,7 +640,7 @@ function BookAppointmentContent() {
                             { num: 0, label: t('booking.steps.client'), roles: ['super_admin', 'manager', 'worker'] },
                             { num: 1, label: t('booking.steps.salon'), roles: ['client'] }, // Admin skips salon selection
                             { num: 2, label: t('booking.steps.services') },
-                            { num: 3, label: t('booking.steps.workers'), roles: ['super_admin', 'manager', 'worker'] },
+                            { num: 3, label: t('booking.steps.workers') },
                             { num: 4, label: t('booking.steps.schedule') },
                             { num: 5, label: t('booking.steps.summary') }
                         ].filter(s => !s.roles || s.roles.includes(user?.role || '')).map((s, idx, arr) => (
@@ -801,6 +890,11 @@ function BookAppointmentContent() {
                                                 <h3 className="font-bold text-gray-900">{salon.name}</h3>
                                                 {isFavorite && <span className="text-[10px] bg-secondary-light text-color-secondary px-1.5 py-0.5 rounded-full font-bold uppercase tracking-tighter">Fav</span>}
                                             </div>
+                                            {(salon.city || salon.address) && (
+                                                <p className="text-sm text-gray-700 mt-1 font-medium">
+                                                    {salon.city}{salon.city && salon.address ? ' · ' : ''}{salon.address}
+                                                </p>
+                                            )}
                                             <p className="text-xs text-gray-500 mt-1">{isFavorite ? t('booking.salonSelection.yourFavorite') : t('booking.salonSelection.clickToSelect')}</p>
                                         </div>
                                     );
@@ -897,6 +991,44 @@ function BookAppointmentContent() {
                                 <p className="text-sm text-gray-600 mb-3">Service not listed?</p>
                             </div>
                         </div>
+
+                        {/* Extras (add-ons) offered on the selected services */}
+                        {selectedServices.length > 0 && (
+                            <div className="mt-8 pt-6 border-t border-gray-100 space-y-4">
+                                <div className="flex items-start gap-3">
+                                    <div className="p-2 rounded-xl bg-[var(--color-primary-light)] text-[var(--color-primary)]">
+                                        <Layers className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-lg font-bold text-gray-900">{t('booking.extrasSelection.title')}</h3>
+                                        <p className="text-sm text-gray-500">{t('booking.extrasSelection.subtitle')}</p>
+                                    </div>
+                                </div>
+                                {availableAddons.length === 0 ? (
+                                    <p className="text-sm text-gray-400 pl-1">{t('booking.extrasSelection.none')}</p>
+                                ) : (
+                                    <ServiceAddonPicker
+                                        addons={availableAddons}
+                                        selectedIds={selectedAddonIds}
+                                        onChange={setSelectedAddonIds}
+                                    />
+                                )}
+
+                                {/* Live total */}
+                                <div className="flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-100">
+                                    <div className="text-sm text-gray-600">
+                                        <p className="font-bold text-gray-900">{t('booking.summary.liveTotal')}</p>
+                                        <p className="flex items-center gap-1"><Clock className="w-4 h-4" /> {formatDurationMinutes(bookingDuration)}{hasCustomService && ' +'}</p>
+                                    </div>
+                                    <div className="text-right">
+                                        <p className="text-2xl font-black text-[var(--color-primary)]">{formatCurrency(totals.totalPrice)}{hasCustomService && ' +'}</p>
+                                        {totals.addonPrice > 0 && (
+                                            <p className="text-xs text-gray-500">{t('booking.summary.basePrice')} {formatCurrency(totals.basePrice)} · {t('booking.summary.extrasPrice')} +{formatCurrency(totals.addonPrice)}</p>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                     </Card>
                 )}
 
@@ -1062,14 +1194,32 @@ function BookAppointmentContent() {
                                     <p className="font-bold text-gray-900">{clientInfo.isAnonymous ? t('booking.clientSelection.anonymous') : clientInfo.name}</p>
                                 </div>
                                 <div className="p-4 bg-gray-50 rounded-xl border border-gray-100 md:col-span-2">
-                                    <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">{t('booking.summary.services')}</p>
-                                    <div className="flex flex-wrap gap-2">
+                                    <p className="text-xs text-gray-500 uppercase tracking-wider mb-2">{t('booking.summary.services')}</p>
+                                    <ul className="space-y-1">
                                         {selectedServices.map(s => (
-                                            <span key={s.id} className="bg-white px-3 py-1 rounded-full border border-gray-200 text-sm font-medium shadow-sm">
-                                                {s.name}
-                                            </span>
+                                            <li key={s.id} className="flex items-center justify-between gap-3 text-sm">
+                                                <span className="font-medium text-gray-900">{s.name}</span>
+                                                <span className="text-gray-600 shrink-0">
+                                                    {typeof s.duration === 'number' ? formatDurationMinutes(s.duration) : s.duration} · {typeof s.price === 'number' ? formatCurrency(s.price) : s.price}
+                                                </span>
+                                            </li>
                                         ))}
-                                    </div>
+                                    </ul>
+                                </div>
+                                <div className="p-4 bg-gray-50 rounded-xl border border-gray-100 md:col-span-2">
+                                    <p className="text-xs text-gray-500 uppercase tracking-wider mb-2">{t('booking.summary.extras')}</p>
+                                    {selectedAddons.length === 0 ? (
+                                        <p className="text-sm text-gray-400">{t('booking.summary.noExtras')}</p>
+                                    ) : (
+                                        <ul className="space-y-1">
+                                            {selectedAddons.map(a => (
+                                                <li key={a.id} className="flex items-center justify-between gap-3 text-sm">
+                                                    <span className="font-medium text-gray-900">{a.name}</span>
+                                                    <span className="text-gray-600 shrink-0">+{formatDurationMinutes(a.extraDuration)} · +{formatCurrency(a.extraPrice)}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
                                 </div>
                                 <div className="p-4 bg-gray-50 rounded-xl border border-gray-100">
                                     <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">{t('booking.summary.professional')}</p>
@@ -1092,27 +1242,55 @@ function BookAppointmentContent() {
                                 <div>
                                     <p className="text-sm font-medium text-[var(--color-primary)]">{t('booking.summary.totalDuration')}</p>
                                     <p className="text-2xl font-bold text-[var(--color-primary)]">
-                                        {selectedServices.reduce((acc, s) => {
-                                            let mins = 60;
-                                            if (s.duration) {
-                                                const durationStr = String(s.duration).toLowerCase();
-                                                if (durationStr.includes('hour')) {
-                                                    mins = (parseInt(durationStr) || 1) * 60;
-                                                } else {
-                                                    mins = parseInt(durationStr) || 60;
-                                                }
-                                            }
-                                            return acc + mins;
-                                        }, 0)} min
+                                        {formatDurationMinutes(bookingDuration)}{hasCustomService && ' +'}
                                     </p>
                                 </div>
                                 <div className="text-right">
                                     <p className="text-sm font-medium text-[var(--color-primary)]">{t('booking.summary.totalPrice')}</p>
                                     <p className="text-3xl font-bold text-[var(--color-primary)]">
-                                        {formatCurrency(selectedServices.reduce((acc, s) => acc + (Number(s.price) || 0), 0))}
+                                        {formatCurrency(totals.totalPrice)}{hasCustomService && ' +'}
                                     </p>
+                                    {totals.addonPrice > 0 && (
+                                        <p className="text-xs text-[var(--color-primary)]/80">{t('booking.summary.basePrice')} {formatCurrency(totals.basePrice)} · {t('booking.summary.extrasPrice')} +{formatCurrency(totals.addonPrice)}</p>
+                                    )}
                                 </div>
                             </div>
+
+                            {/* Deposit required for online bookings */}
+                            {isClient && !isEditMode && depositAmount > 0 && (
+                                <div className="p-5 rounded-xl border border-amber-200 bg-amber-50 flex items-start gap-3">
+                                    <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                                    <div className="text-sm text-amber-900">
+                                        <p className="font-bold">{t('booking.deposit.title', { amount: formatCurrency(depositAmount) })}</p>
+                                        <p className="mt-1">
+                                            {salonSettings?.depositType === 'percent'
+                                                ? t('booking.deposit.percentDesc', { percent: salonSettings.depositValue ?? 0, total: formatCurrency(totals.totalPrice) })
+                                                : t('booking.deposit.fixedDesc', { total: formatCurrency(totals.totalPrice) })}
+                                        </p>
+                                        <p className="mt-1 text-amber-800/80">{t('booking.deposit.balanceNote', { balance: formatCurrency(Math.max(0, totals.totalPrice - depositAmount)) })}</p>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Salon terms to accept */}
+                            {isClient && !isEditMode && bookingTerms.length > 0 && (
+                                <div className="space-y-3">
+                                    <p className="text-sm font-bold text-gray-700">{t('booking.terms.title')}</p>
+                                    {bookingTerms.map((term, idx) => (
+                                        <label key={idx} className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-colors ${acceptedTerms[idx] ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)]' : 'border-gray-200 bg-white hover:bg-gray-50'}`}>
+                                            <input
+                                                type="checkbox"
+                                                checked={!!acceptedTerms[idx]}
+                                                onChange={(e) => setAcceptedTerms(prev => prev.map((v, i) => (i === idx ? e.target.checked : v)))}
+                                                required
+                                                className="mt-0.5 w-5 h-5 rounded border-gray-300 text-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-offset-1"
+                                            />
+                                            <span className="text-sm text-gray-800">{term} <span className="text-red-500" aria-hidden="true">*</span></span>
+                                        </label>
+                                    ))}
+                                    {!allTermsAccepted && <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3" role="status">{t('booking.terms.required')}</p>}
+                                </div>
+                            )}
 
                             {/* Notes */}
                             <div>
@@ -1144,7 +1322,13 @@ function BookAppointmentContent() {
                         onClick={step === 5 ? handleSubmit : handleNext}
                         disabled={!canProceed()}
                     >
-                        {step === 5 ? (isEditMode ? t('booking.summary.update') : t('booking.summary.confirm')) : t('common.continue')}
+                        {isSubmitting
+                            ? t('common.loading')
+                            : step === 5
+                            ? (isEditMode
+                                ? t('booking.summary.update')
+                                : (isClient && depositAmount > 0 ? t('booking.deposit.confirmAndPay', { amount: formatCurrency(depositAmount) }) : t('booking.summary.confirm')))
+                            : t('common.continue')}
                         {step !== 5 && <ArrowRight className="w-4 h-4 ml-2" />}
                     </Button>
                 </div>

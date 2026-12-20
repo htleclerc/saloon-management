@@ -3,7 +3,8 @@
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import { useState, useEffect, useRef } from "react";
-import { Save, Plus, Trash2, Store, ArrowRight, Sparkles, FileText, Clock, Upload, ImagePlus, Loader2 } from "lucide-react";
+import { Save, Plus, Trash2, Store, ArrowRight, Sparkles, FileText, Clock, Upload, ImagePlus, Loader2, Link2, Copy, Check, ExternalLink } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { useAuth } from "@/context/AuthProvider";
 import { extractDominantColors } from "@/lib/utils/colorExtraction";
 import { useToast } from "@/context/ToastProvider";
@@ -14,7 +15,7 @@ import { ReadOnlyGuard, useReadOnlyGuard } from "@/components/guards/ReadOnlyGua
 import { useCurrency } from "@/hooks/useCurrency";
 import { salonService } from "@/lib/services/SalonService";
 import { storageService } from "@/lib/services/StorageService";
-import type { SalonSettings } from "@/types";
+import type { SalonSettings, DepositType } from "@/types";
 
 const defaultServices = [
     { name: "Box Braids", duration: "3-4 hours", price: 120 },
@@ -41,6 +42,15 @@ export default function WorkshopSettingsPage() {
     const [isLoading, setIsLoading] = useState(false);
     const [isUploadingLogo, setIsUploadingLogo] = useState(false);
     const [settings, setSettings] = useState<SalonSettings | null>(null);
+    const [depositType, setDepositType] = useState<DepositType>("none");
+    const [depositValue, setDepositValue] = useState("0");
+    const [bookingTerms, setBookingTerms] = useState<string[]>([]);
+    const [newTerm, setNewTerm] = useState("");
+    const [managersCanViewFinances, setManagersCanViewFinances] = useState(true);
+    const [cancellationHours, setCancellationHours] = useState("24");
+    const [salonSlug, setSalonSlug] = useState("");
+    const [linkCopied, setLinkCopied] = useState(false);
+    const publicBookingUrl = salonSlug && typeof window !== 'undefined' ? `${window.location.origin}/book/${salonSlug}` : "";
     const logoInputRef = useRef<HTMLInputElement>(null);
 
     const MAX_LOGO_SIZE = 2 * 1024 * 1024; // 2MB
@@ -132,11 +142,17 @@ export default function WorkshopSettingsPage() {
                 setBusinessAddress(salon.address || "");
                 setBusinessPhone(salon.phone || "");
                 setCurrency(salon.currency || "EUR");
+                setSalonSlug(salon.slug || "");
             }
 
             if (salonSettings) {
                 setTaxRate(salonSettings.vatRate?.toString() || "20");
                 setSettings(salonSettings);
+                setDepositType(salonSettings.depositType || "none");
+                setDepositValue(String(salonSettings.depositValue ?? 0));
+                setBookingTerms(salonSettings.bookingTerms || []);
+                setManagersCanViewFinances(salonSettings.managersCanViewFinances !== false);
+                setCancellationHours(String(salonSettings.cancellationHours ?? 24));
             }
         } catch (error) {
             console.error("Failed to load settings:", error);
@@ -167,9 +183,16 @@ export default function WorkshopSettingsPage() {
             try {
                 await salonService.updateSettings(salonId, {
                     vatRate: Number(taxRate),
+                    depositType,
+                    depositValue: Number(depositValue) || 0,
+                    bookingTerms: bookingTerms.map(term => term.trim()).filter(Boolean),
+                    managersCanViewFinances,
+                    cancellationHours: Math.max(0, Math.round(Number(cancellationHours) || 0)),
                 });
             } catch (settingsError) {
-                console.warn("Could not save VAT rate (column may not exist yet):", settingsError);
+                console.warn("Could not save salon settings:", settingsError);
+                showToast(t("common.error"), settingsError instanceof Error ? settingsError.message : t("configuration.workshop.settingsSaveError"), "error");
+                return;
             }
 
             showToast(t("common.success"), t("configuration.workshop.settingsSaved"), "success");
@@ -254,6 +277,191 @@ export default function WorkshopSettingsPage() {
                         </div>
                     </div>
                 </div>
+            </Card>
+
+            {/* Public booking link */}
+            {publicBookingUrl && (
+                <Card>
+                    <div className="flex flex-col md:flex-row gap-6 md:items-center">
+                        <div className="flex-1 min-w-0">
+                            <h3 className="font-semibold text-gray-900 text-lg mb-1 flex items-center gap-2"><Link2 className="w-5 h-5 text-[var(--color-primary)]" /> {t("configuration.workshop.publicLink.title")}</h3>
+                            <p className="text-xs text-gray-500 mb-4">{t("configuration.workshop.publicLink.subtitle")}</p>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                                <input
+                                    type="text"
+                                    readOnly
+                                    value={publicBookingUrl}
+                                    onFocus={(e) => e.target.select()}
+                                    className="flex-1 px-4 py-2.5 border border-gray-300 rounded-xl bg-gray-50 text-sm font-mono text-gray-800"
+                                    data-testid="public-booking-url"
+                                />
+                                <Button
+                                    type="button"
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={async () => {
+                                        try {
+                                            await navigator.clipboard.writeText(publicBookingUrl);
+                                            setLinkCopied(true);
+                                            setTimeout(() => setLinkCopied(false), 2000);
+                                        } catch {
+                                            showToast(t("common.error"), t("errors.generic"), "error");
+                                        }
+                                    }}
+                                >
+                                    {linkCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                                    <span className="ml-1">{linkCopied ? t("configuration.workshop.publicLink.copied") : t("configuration.workshop.publicLink.copy")}</span>
+                                </Button>
+                                <a href={publicBookingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-1 px-4 py-2.5 rounded-xl border border-gray-300 text-sm font-bold text-gray-700 hover:bg-gray-50">
+                                    <ExternalLink className="w-4 h-4" /> {t("configuration.workshop.publicLink.open")}
+                                </a>
+                            </div>
+                        </div>
+                        <div className="flex flex-col items-center gap-2 shrink-0">
+                            <div className="p-3 bg-white rounded-2xl border border-gray-200">
+                                <QRCodeSVG value={publicBookingUrl} size={112} />
+                            </div>
+                            <p className="text-[11px] text-gray-500">{t("configuration.workshop.publicLink.qrHint")}</p>
+                        </div>
+                    </div>
+                </Card>
+            )}
+
+            {/* Online booking rules: deposit and terms */}
+            <Card>
+                <h3 className="font-semibold text-gray-900 text-lg mb-1">{t("configuration.workshop.onlineBooking.title")}</h3>
+                <p className="text-xs text-gray-500 mb-4">{t("configuration.workshop.onlineBooking.subtitle")}</p>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">{t("configuration.workshop.onlineBooking.depositType")}</label>
+                        <select
+                            value={depositType}
+                            onChange={(e) => setDepositType(e.target.value as DepositType)}
+                            disabled={!canModify}
+                            className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary text-sm bg-white disabled:opacity-50"
+                        >
+                            <option value="none">{t("configuration.workshop.onlineBooking.depositNone")}</option>
+                            <option value="fixed">{t("configuration.workshop.onlineBooking.depositFixed", { currency })}</option>
+                            <option value="percent">{t("configuration.workshop.onlineBooking.depositPercent")}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                            {depositType === 'percent'
+                                ? t("configuration.workshop.onlineBooking.depositValuePercent")
+                                : t("configuration.workshop.onlineBooking.depositValueFixed", { currency })}
+                        </label>
+                        <input
+                            type="number"
+                            min={0}
+                            max={depositType === 'percent' ? 100 : undefined}
+                            step={depositType === 'percent' ? 1 : 0.01}
+                            value={depositValue}
+                            onChange={(e) => setDepositValue(e.target.value)}
+                            readOnly={!canModify || depositType === 'none'}
+                            className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary text-sm disabled:opacity-50"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">{t("configuration.workshop.onlineBooking.depositHint")}</p>
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">{t("configuration.workshop.onlineBooking.cancellationHours")}</label>
+                        <input
+                            type="number"
+                            min={0}
+                            max={720}
+                            step={1}
+                            value={cancellationHours}
+                            onChange={(e) => setCancellationHours(e.target.value)}
+                            readOnly={!canModify}
+                            className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary text-sm disabled:opacity-50"
+                            data-testid="cancellation-hours"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">{t("configuration.workshop.onlineBooking.cancellationHoursHint")}</p>
+                    </div>
+                </div>
+
+                <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.workshop.onlineBooking.terms")}</label>
+                    <p className="text-xs text-gray-500 mb-3">{t("configuration.workshop.onlineBooking.termsDesc")}</p>
+                    <div className="space-y-2 mb-3">
+                        {bookingTerms.map((term, idx) => (
+                            <div key={idx} className="flex items-start gap-2">
+                                <input
+                                    type="text"
+                                    value={term}
+                                    onChange={(e) => setBookingTerms(prev => prev.map((v, i) => (i === idx ? e.target.value : v)))}
+                                    readOnly={!canModify}
+                                    maxLength={500}
+                                    className="flex-1 px-4 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary text-sm"
+                                />
+                                <ReadOnlyGuard>
+                                    <button
+                                        type="button"
+                                        onClick={() => setBookingTerms(prev => prev.filter((_, i) => i !== idx))}
+                                        className="p-2.5 text-gray-400 hover:text-red-500 transition-colors"
+                                        aria-label={t("common.delete")}
+                                    >
+                                        <Trash2 className="w-4 h-4" />
+                                    </button>
+                                </ReadOnlyGuard>
+                            </div>
+                        ))}
+                        {bookingTerms.length === 0 && (
+                            <p className="text-sm text-gray-400 italic">{t("configuration.workshop.onlineBooking.noTerms")}</p>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <input
+                            type="text"
+                            value={newTerm}
+                            onChange={(e) => setNewTerm(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' && newTerm.trim()) {
+                                    e.preventDefault();
+                                    setBookingTerms(prev => [...prev, newTerm.trim()]);
+                                    setNewTerm("");
+                                }
+                            }}
+                            readOnly={!canModify}
+                            maxLength={500}
+                            placeholder={t("configuration.workshop.onlineBooking.termPlaceholder")}
+                            className="flex-1 px-4 py-2.5 border border-dashed border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary text-sm"
+                        />
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={!canModify || !newTerm.trim() || bookingTerms.length >= 20}
+                            onClick={() => { setBookingTerms(prev => [...prev, newTerm.trim()]); setNewTerm(""); }}
+                        >
+                            <Plus className="w-4 h-4" />
+                        </Button>
+                    </div>
+                </div>
+            </Card>
+
+            {/* Team access */}
+            <Card>
+                <div className="flex items-center justify-between gap-4">
+                    <div>
+                        <h3 className="font-semibold text-gray-900 text-lg">{t("configuration.workshop.teamAccess.title")}</h3>
+                        <p className="text-xs text-gray-500 mt-1">{t("configuration.workshop.teamAccess.managersFinancesDesc")}</p>
+                    </div>
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={managersCanViewFinances}
+                        onClick={() => { if (!handleReadOnlyClick()) setManagersCanViewFinances(v => !v); }}
+                        disabled={!canModify}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${managersCanViewFinances ? 'bg-[var(--color-primary)]' : 'bg-gray-300'} disabled:opacity-50`}
+                    >
+                        <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${managersCanViewFinances ? 'translate-x-6' : 'translate-x-1'}`} />
+                    </button>
+                </div>
+                <p className="text-sm text-gray-700 mt-3 font-medium">
+                    {managersCanViewFinances ? t("configuration.workshop.teamAccess.managersFinancesOn") : t("configuration.workshop.teamAccess.managersFinancesOff")}
+                </p>
             </Card>
 
             {/* Salon Logo */}

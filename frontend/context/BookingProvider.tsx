@@ -4,11 +4,12 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { Booking, BookingStatus, DayCapacity, BookingInteraction, BookingComment, BookingCreateData, SalonSettings } from "@/types";
 import { useAuth } from "./AuthProvider";
 import { bookingService, incomeService, salonService } from "@/lib/services";
+import { calculateTotalsFromSnapshots } from "@/lib/domain/rules/pricingRules";
 
 interface BookingContextType {
     bookings: Booking[];
     dayCapacities: Record<string, DayCapacity>;
-    addBooking: (booking: BookingCreateData) => Promise<void>;
+    addBooking: (booking: BookingCreateData) => Promise<Booking>;
     updateBookingStatus: (id: number, status: BookingStatus, comment?: string) => Promise<void>;
     updateBookingWorkers: (id: number, workerIds: number[]) => Promise<void>;
     cancelBooking: (id: number, reason?: string) => Promise<void>;
@@ -117,10 +118,11 @@ export function BookingProvider({ children }: { children: ReactNode }) {
         return () => clearInterval(interval);
     }, [mounted]);
 
-    const addBooking = async (bookingData: BookingCreateData) => {
+    const addBooking = async (bookingData: BookingCreateData): Promise<Booking> => {
         try {
-            await bookingService.create(bookingData);
+            const created = await bookingService.create(bookingData);
             await loadBookings();
+            return created;
         } catch (error) {
             console.error("Failed to create booking", error);
             throw error;
@@ -137,8 +139,13 @@ export function BookingProvider({ children }: { children: ReactNode }) {
     };
 
     const updateBookingWorkers = async (id: number, workerIds: number[]) => {
-        console.warn("updateBookingWorkers not fully implemented in service batch mode");
-        await loadBookings();
+        try {
+            await bookingService.setWorkers(id, workerIds);
+            await loadBookings();
+        } catch (error) {
+            console.error("Failed to update booking workers", error);
+            throw error;
+        }
     };
 
     const cancelBooking = async (id: number, reason?: string) => {
@@ -285,10 +292,16 @@ export function BookingProvider({ children }: { children: ReactNode }) {
 
         try {
             await bookingService.updateStatus(id, 'Started');
+            // Draft income amount = services + add-on snapshots of the booking
+            const bookingServices = await bookingService.getServices(id).catch(() => []);
+            const addonSnapshots = booking.addons && booking.addons.length > 0
+                ? booking.addons
+                : await bookingService.getAddons(id).catch(() => []);
+            const totals = calculateTotalsFromSnapshots(bookingServices, addonSnapshots);
             await incomeService.create({
                 salonId: booking.salonId,
                 date: booking.date,
-                amount: 100,
+                amount: totals.totalPrice,
                 workerShares: booking.workerIds?.map(wid => ({ workerId: wid, percentage: 100 / (booking.workerIds?.length || 1) })) || [],
                 serviceIds: booking.serviceIds || [],
                 clientName: booking.clientName,

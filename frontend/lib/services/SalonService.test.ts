@@ -133,12 +133,12 @@ describe('SalonService', () => {
         });
 
         it('should update salon settings and log interaction', async () => {
-            const updatedSettings = { currency: 'USD' };
+            const updatedSettings = { vatRate: 10 };
             mockProvider.updateSalonSettings.mockResolvedValue(updatedSettings);
 
-            const result = await service.updateSettings(1, { currency: 'USD' });
+            const result = await service.updateSettings(1, { vatRate: 10 });
 
-            expect(mockProvider.updateSalonSettings).toHaveBeenCalledWith(1, { currency: 'USD' });
+            expect(mockProvider.updateSalonSettings).toHaveBeenCalledWith(1, { vatRate: 10 });
             expect(mockProvider.createInteractionHistory).toHaveBeenCalled();
             expect(result).toEqual(updatedSettings);
         });
@@ -183,12 +183,12 @@ describe('SalonService', () => {
 
     describe('addUser / removeUser / getUsers', () => {
         it('should add a user to a salon', async () => {
-            mockProvider.addUserToSalon.mockResolvedValue({ userId: 5, salonId: 1, role: 'Manager' });
+            mockProvider.addUserToSalon.mockResolvedValue({ userId: 5, salonId: 1, roleInSalon: 'Manager' });
 
             const result = await service.addUser(1, 5, 'Manager');
 
             expect(mockProvider.addUserToSalon).toHaveBeenCalledWith(5, 1, 'Manager');
-            expect(result.role).toBe('Manager');
+            expect(result.roleInSalon).toBe('Manager');
         });
 
         it('should remove a user from a salon', async () => {

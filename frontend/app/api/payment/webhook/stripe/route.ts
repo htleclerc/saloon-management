@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getProvider } from '@/lib/payment/service';
 import { isProviderActive } from '@/lib/payment/config';
 import { createSupabaseAdmin } from '@/lib/supabase/admin';
+import { getPublicSalon, getPublicManagedBooking } from '@/lib/public-booking/server';
+import { loadSalonMailContext, sendBookingConfirmedEmail } from '@/lib/public-booking/emails';
 
 /**
  * POST /api/payment/webhook/stripe
@@ -55,6 +57,64 @@ export async function POST(request: NextRequest) {
                 salon_id: result.salonId || null,
                 payload: parsed,
             });
+
+            // Booking deposit outcome — confirm the booking once the deposit is paid
+            if (result.handled && (result.action === 'booking_deposit_paid' || result.action === 'booking_deposit_failed') && result.data?.bookingId) {
+                const bookingId = Number(result.data.bookingId);
+                const paid = result.action === 'booking_deposit_paid';
+                const { data: booking } = await admin
+                    .from('bookings')
+                    .select('id, status')
+                    .eq('id', bookingId)
+                    .single();
+
+                if (booking) {
+                    const updates: Record<string, unknown> = {
+                        deposit_status: paid ? 'paid' : 'failed',
+                        deposit_reference: result.data.sessionId as string,
+                    };
+                    if (paid && (booking.status === 'Pending' || booking.status === 'Created')) {
+                        updates.status = 'Confirmed';
+                    }
+                    await admin.from('bookings').update(updates).eq('id', bookingId);
+                    const { error: histError } = await admin.from('interaction_history').insert({
+                        salon_id: result.salonId || null,
+                        entity_type: 'booking',
+                        entity_id: bookingId,
+                        action: paid ? 'deposit_paid' : 'deposit_failed',
+                        user_code: 'STRIPE',
+                        comment: `Checkout session ${result.data.sessionId}`,
+                    });
+                    if (histError) console.warn('Could not log deposit history:', histError.message);
+
+                    // Confirmation e-mail to the client once the deposit is paid (public booking link)
+                    if (paid) {
+                        try {
+                            const { data: full } = await admin
+                                .from('bookings')
+                                .select('salon_id, manage_token, clients(email), salons(slug)')
+                                .eq('id', bookingId)
+                                .maybeSingle();
+                            const row = full as { salon_id: number; manage_token: string | null; clients: { email: string | null } | { email: string | null }[] | null; salons: { slug: string } | { slug: string }[] | null } | null;
+                            const client = Array.isArray(row?.clients) ? row?.clients[0] : row?.clients;
+                            const salonRow = Array.isArray(row?.salons) ? row?.salons[0] : row?.salons;
+                            if (row && row.manage_token && client?.email && salonRow?.slug) {
+                                const publicPayload = await getPublicSalon(admin, salonRow.slug);
+                                if (publicPayload) {
+                                    const managed = await getPublicManagedBooking(admin, publicPayload, row.manage_token);
+                                    const ctx = await loadSalonMailContext(admin, row.salon_id);
+                                    await sendBookingConfirmedEmail({
+                                        payload: publicPayload, ctx, locale: 'en', booking: managed, clientEmail: client.email,
+                                        manageUrl: `${request.nextUrl.origin}/book/${salonRow.slug}/manage/${row.manage_token}`,
+                                    });
+                                }
+                            }
+                        } catch (mailError) {
+                            console.warn('Deposit confirmation e-mail not sent:', mailError instanceof Error ? mailError.message : mailError);
+                        }
+                    }
+                }
+            }
 
             // Handle subscription changes — update salon subscription status
             if (result.handled && result.salonId) {

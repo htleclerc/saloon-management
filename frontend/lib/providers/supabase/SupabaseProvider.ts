@@ -12,18 +12,88 @@ import type {
     SalonWorker, WorkerStats,
     Client, ClientStats, ClientAnalytics,
     DashboardAnalytics,
-    ServiceCategory, Service, Product,
-    Booking, BookingWithRelations, BookingCreateData, BookingFilters,
+    ServiceCategory, Service, ServiceAddon, Product,
+    Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingAddon,
     Income, IncomeWithRelations, IncomeCreateData, IncomeWorkerShare, IncomeFilters,
     ExpenseCategory, Expense, ExpenseFilters,
     Review, ReviewFilters,
     PromoCode,
+    // Referrals
+    ReferralSettings, Referral,
     // Audit
     InteractionHistory, SalonComment,
     PaginationParams, PaginatedResponse,
     // Payroll
-    SalaryPayment, PaymentStatusHistory, PaymentStatus, PayrollFilters
+    SalaryPayment, PaymentStatusHistory, PaymentStatus, PayrollFilters,
+    WaitlistEntry, WaitlistEntryCreateData,
+    WorkerTimeOff, WorkerTimeOffCreateData, TimeOffFilters
 } from '@/types/index';
+
+/** Row shapes of the add-on tables (snake_case, as returned by Supabase) */
+interface ServiceAddonRow {
+    id: number;
+    salon_id: number;
+    name: string;
+    description: string | null;
+    extra_price: number | string | null;
+    extra_duration: number | null;
+    display_order: number | null;
+    is_active: boolean | null;
+    created_at: string;
+    updated_at: string;
+    created_by: string;
+    updated_by: string;
+}
+
+interface BookingAddonRow {
+    booking_id: number;
+    addon_id: number;
+    name: string;
+    price_snapshot: number | string | null;
+    duration_snapshot: number | null;
+}
+
+interface BookingWorkerRow {
+    worker_id: number;
+    is_primary?: boolean | null;
+}
+
+interface TimeOffRow {
+    id: number;
+    salon_id: number;
+    worker_id: number;
+    start_date: string;
+    end_date: string;
+    reason: string | null;
+    status: WorkerTimeOff['status'];
+    decision_note: string | null;
+    created_by: string | null;
+    updated_by: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+interface WaitlistRow {
+    id: number;
+    salon_id: number;
+    client_id: number | null;
+    client_name: string;
+    client_phone: string;
+    client_email: string | null;
+    preferred_date: string;
+    worker_id: number | null;
+    service_ids: number[] | null;
+    addon_ids: number[] | null;
+    duration: number | null;
+    total_price: number | string | null;
+    notes: string | null;
+    status: WaitlistEntry['status'];
+    booking_id: number | null;
+    created_by: string | null;
+    updated_by: string | null;
+    created_at: string;
+    updated_at: string;
+}
 
 export class SupabaseProvider implements IDataProvider {
     readonly mode = 'demo-supabase' as const;
@@ -263,26 +333,17 @@ export class SupabaseProvider implements IDataProvider {
     }
 
     async updateSalonSettings(salonId: number, data: Partial<SalonSettings>): Promise<SalonSettings> {
-        const { data: updated, error } = await supabase
+        const { data: upserted, error } = await supabase
             .from('salon_settings')
-            .update(this.mapSalonSettingsToDB(data))
-            .eq('salon_id', salonId)
+            .upsert(
+                { salon_id: salonId, ...this.mapSalonSettingsToDB(data) },
+                { onConflict: 'salon_id' }
+            )
             .select()
             .single();
 
-        if (error) {
-            // If not exists, create
-            const { data: created, error: createError } = await supabase
-                .from('salon_settings')
-                .insert([{ salon_id: salonId, ...this.mapSalonSettingsToDB(data) }])
-                .select()
-                .single();
-
-            if (createError) throw new Error(`Failed to update salon settings: ${createError.message}`);
-            return this.mapSalonSettingsFromDB(created);
-        }
-
-        return this.mapSalonSettingsFromDB(updated);
+        if (error) throw new Error(`Failed to update salon settings: ${error.message}`);
+        return this.mapSalonSettingsFromDB(upserted);
     }
 
     // Salon Stats (from view)
@@ -910,6 +971,13 @@ export class SupabaseProvider implements IDataProvider {
             defaultWorkerSharePct: db.default_worker_share_pct,
             vatRate: db.vat_rate,
             openingHours: db.opening_hours || [],
+            customPermissions: db.custom_permissions || null,
+            emailConfig: db.email_config || null,
+            depositType: db.deposit_type || 'none',
+            depositValue: Number(db.deposit_value) || 0,
+            bookingTerms: Array.isArray(db.booking_terms) ? db.booking_terms : [],
+            managersCanViewFinances: db.managers_can_view_finances !== false,
+            cancellationHours: db.cancellation_hours === null || db.cancellation_hours === undefined ? 24 : Number(db.cancellation_hours),
             createdAt: new Date(db.created_at),
             updatedAt: new Date(db.updated_at)
         };
@@ -929,6 +997,13 @@ export class SupabaseProvider implements IDataProvider {
         if (settings.defaultWorkerSharePct !== undefined) db.default_worker_share_pct = settings.defaultWorkerSharePct;
         if (settings.vatRate !== undefined) db.vat_rate = settings.vatRate;
         if (settings.openingHours !== undefined) db.opening_hours = settings.openingHours;
+        if (settings.customPermissions !== undefined) db.custom_permissions = settings.customPermissions;
+        if (settings.emailConfig !== undefined) db.email_config = settings.emailConfig;
+        if (settings.depositType !== undefined) db.deposit_type = settings.depositType;
+        if (settings.depositValue !== undefined) db.deposit_value = settings.depositValue;
+        if (settings.bookingTerms !== undefined) db.booking_terms = settings.bookingTerms;
+        if (settings.managersCanViewFinances !== undefined) db.managers_can_view_finances = settings.managersCanViewFinances;
+        if (settings.cancellationHours !== undefined) db.cancellation_hours = settings.cancellationHours;
         return db;
     }
 
@@ -1052,7 +1127,9 @@ export class SupabaseProvider implements IDataProvider {
             createdAt: new Date(db.created_at),
             updatedAt: new Date(db.updated_at),
             createdBy: db.created_by,
-            updatedBy: db.updated_by
+            updatedBy: db.updated_by,
+            referralCode: db.referral_code,
+            referredByClientId: db.referred_by_client_id
         };
     }
 
@@ -1071,6 +1148,8 @@ export class SupabaseProvider implements IDataProvider {
         if (client.isActive !== undefined) db.is_active = client.isActive;
         if (client.createdBy !== undefined) db.created_by = client.createdBy;
         if (client.updatedBy !== undefined) db.updated_by = client.updatedBy;
+        if (client.referralCode !== undefined) db.referral_code = client.referralCode;
+        if (client.referredByClientId !== undefined) db.referred_by_client_id = client.referredByClientId;
         return db;
     }
 
@@ -1374,7 +1453,8 @@ export class SupabaseProvider implements IDataProvider {
             *,
             client:clients(name),
             booking_services(service_id),
-            booking_workers(worker_id)
+            booking_workers(worker_id, is_primary),
+            booking_addons(addon_id, name, price_snapshot, duration_snapshot)
         `, { count: 'exact' })
             .eq('salon_id', salonId);
 
@@ -1432,7 +1512,8 @@ export class SupabaseProvider implements IDataProvider {
             *,
             client:clients(name),
             booking_services(service_id),
-            booking_workers(worker_id)
+            booking_workers(worker_id, is_primary),
+            booking_addons(addon_id, name, price_snapshot, duration_snapshot)
         `)
             .eq('id', id)
             .single();
@@ -1533,7 +1614,11 @@ export class SupabaseProvider implements IDataProvider {
                 duration: data.duration,
                 status: data.status || 'Pending',
                 notes: data.notes,
-                is_sensitive: false
+                is_sensitive: data.isSensitive ?? false,
+                total_price: data.totalPrice ?? null,
+                deposit_amount: data.depositAmount ?? 0,
+                deposit_status: data.depositStatus ?? 'none',
+                terms_accepted_at: data.termsAccepted ? new Date().toISOString() : null
             }])
             .select(`
                 *,
@@ -1561,9 +1646,10 @@ export class SupabaseProvider implements IDataProvider {
     async clearBookingJunctions(bookingId: number): Promise<void> {
         const { error: sError } = await supabase.from('booking_services').delete().eq('booking_id', bookingId);
         const { error: wError } = await supabase.from('booking_workers').delete().eq('booking_id', bookingId);
+        const { error: aError } = await supabase.from('booking_addons').delete().eq('booking_id', bookingId);
 
-        if (sError || wError) {
-            throw new Error(`Failed to clear booking junctions: ${sError?.message || ''} ${wError?.message || ''}`);
+        if (sError || wError || aError) {
+            throw new Error(`Failed to clear booking junctions: ${sError?.message || ''} ${wError?.message || ''} ${aError?.message || ''}`);
         }
     }
 
@@ -1577,12 +1663,30 @@ export class SupabaseProvider implements IDataProvider {
     }
 
     // Booking-Worker Junction
-    async addWorkerToBooking(bookingId: number, workerId: number): Promise<void> {
+    async addWorkerToBooking(bookingId: number, workerId: number, isPrimary = false): Promise<void> {
         const { error } = await supabase
             .from('booking_workers')
-            .insert([{ booking_id: bookingId, worker_id: workerId }]);
+            .insert([{ booking_id: bookingId, worker_id: workerId, is_primary: isPrimary }]);
 
         if (error) throw new Error(`Failed to add worker to booking: ${error.message}`);
+    }
+
+    async setBookingWorkers(bookingId: number, workerIds: number[], primaryWorkerId?: number): Promise<void> {
+        const unique = Array.from(new Set(workerIds));
+        const primary = primaryWorkerId && unique.includes(primaryWorkerId) ? primaryWorkerId : unique[0];
+
+        const { error: delError } = await supabase
+            .from('booking_workers')
+            .delete()
+            .eq('booking_id', bookingId);
+        if (delError) throw new Error(`Failed to reset booking workers: ${delError.message}`);
+
+        if (unique.length === 0) return;
+
+        const { error } = await supabase
+            .from('booking_workers')
+            .insert(unique.map(workerId => ({ booking_id: bookingId, worker_id: workerId, is_primary: workerId === primary })));
+        if (error) throw new Error(`Failed to assign booking workers: ${error.message}`);
     }
 
     async removeWorkerFromBooking(bookingId: number, workerId: number): Promise<void> {
@@ -1652,6 +1756,352 @@ export class SupabaseProvider implements IDataProvider {
         }
 
         return services;
+    }
+
+    // ============================================
+    // SERVICE ADD-ONS
+    // ============================================
+
+    async getServiceAddons(salonId: number): Promise<ServiceAddon[]> {
+        if (isNaN(salonId)) return [];
+
+        const { data, error } = await supabase
+            .from('service_addons')
+            .select('*')
+            .eq('salon_id', salonId)
+            .order('display_order', { ascending: true })
+            .order('id', { ascending: true });
+
+        if (error) throw new Error(`Failed to fetch service add-ons: ${error.message}`);
+        return (data || []).map(this.mapServiceAddonFromDB);
+    }
+
+    async getServiceAddon(id: number): Promise<ServiceAddon | null> {
+        const { data, error } = await supabase
+            .from('service_addons')
+            .select('*')
+            .eq('id', id)
+            .single();
+
+        if (error) return null;
+        return data ? this.mapServiceAddonFromDB(data) : null;
+    }
+
+    async createServiceAddon(data: Omit<ServiceAddon, 'id' | 'createdAt' | 'updatedAt'>): Promise<ServiceAddon> {
+        const { data: created, error } = await supabase
+            .from('service_addons')
+            .insert([this.mapServiceAddonToDB(data)])
+            .select()
+            .single();
+
+        if (error) throw new Error(`Failed to create service add-on: ${error.message}`);
+        return this.mapServiceAddonFromDB(created);
+    }
+
+    async updateServiceAddon(id: number, data: Partial<ServiceAddon>): Promise<ServiceAddon> {
+        const { data: updated, error } = await supabase
+            .from('service_addons')
+            .update(this.mapServiceAddonToDB(data))
+            .eq('id', id)
+            .select()
+            .single();
+
+        if (error) throw new Error(`Failed to update service add-on: ${error.message}`);
+        return this.mapServiceAddonFromDB(updated);
+    }
+
+    async deleteServiceAddon(id: number): Promise<void> {
+        const { error } = await supabase
+            .from('service_addons')
+            .delete()
+            .eq('id', id);
+
+        if (error) throw new Error(`Failed to delete service add-on: ${error.message}`);
+    }
+
+    // ============================================
+    // WAITLIST
+    // ============================================
+
+    async getWaitlistEntries(salonId: number, filters?: { status?: WaitlistEntry['status']; fromDate?: string }): Promise<WaitlistEntry[]> {
+        if (isNaN(salonId)) return [];
+        let query = supabase
+            .from('booking_waitlist')
+            .select('*')
+            .eq('salon_id', salonId)
+            .order('preferred_date', { ascending: true })
+            .order('id', { ascending: true });
+        if (filters?.status) query = query.eq('status', filters.status);
+        if (filters?.fromDate) query = query.gte('preferred_date', filters.fromDate);
+
+        const { data, error } = await query;
+        if (error) throw new Error(`Failed to fetch waitlist: ${error.message}`);
+        return ((data || []) as WaitlistRow[]).map(this.mapWaitlistFromDB);
+    }
+
+    async getWaitlistEntry(id: number): Promise<WaitlistEntry | null> {
+        const { data, error } = await supabase.from('booking_waitlist').select('*').eq('id', id).single();
+        if (error || !data) return null;
+        return this.mapWaitlistFromDB(data as WaitlistRow);
+    }
+
+    async createWaitlistEntry(data: WaitlistEntryCreateData & { createdBy: string; updatedBy: string }): Promise<WaitlistEntry> {
+        const { data: created, error } = await supabase
+            .from('booking_waitlist')
+            .insert([this.mapWaitlistToDB({ ...data, status: data.status || 'waiting' })])
+            .select()
+            .single();
+        if (error) throw new Error(`Failed to create waitlist entry: ${error.message}`);
+        return this.mapWaitlistFromDB(created as WaitlistRow);
+    }
+
+    async updateWaitlistEntry(id: number, data: Partial<WaitlistEntry>): Promise<WaitlistEntry> {
+        const { data: updated, error } = await supabase
+            .from('booking_waitlist')
+            .update({ ...this.mapWaitlistToDB(data), updated_at: new Date().toISOString() })
+            .eq('id', id)
+            .select()
+            .single();
+        if (error) throw new Error(`Failed to update waitlist entry: ${error.message}`);
+        return this.mapWaitlistFromDB(updated as WaitlistRow);
+    }
+
+    async deleteWaitlistEntry(id: number): Promise<void> {
+        const { error } = await supabase.from('booking_waitlist').delete().eq('id', id);
+        if (error) throw new Error(`Failed to delete waitlist entry: ${error.message}`);
+    }
+
+    // ============================================
+    // STYLIST TIME OFF
+    // ============================================
+
+    async getWorkerTimeOffs(salonId: number, filters?: TimeOffFilters): Promise<WorkerTimeOff[]> {
+        if (isNaN(salonId)) return [];
+        let query = supabase
+            .from('worker_time_off')
+            .select('*')
+            .eq('salon_id', salonId)
+            .order('start_date', { ascending: true })
+            .order('id', { ascending: true });
+        if (filters?.workerId) query = query.eq('worker_id', filters.workerId);
+        if (filters?.status) query = query.eq('status', filters.status);
+        if (filters?.from) query = query.gte('end_date', filters.from);
+        if (filters?.to) query = query.lte('start_date', filters.to);
+
+        const { data, error } = await query;
+        if (error) throw new Error(`Failed to fetch time off: ${error.message}`);
+        return ((data || []) as TimeOffRow[]).map(this.mapTimeOffFromDB);
+    }
+
+    async getWorkerTimeOff(id: number): Promise<WorkerTimeOff | null> {
+        const { data, error } = await supabase.from('worker_time_off').select('*').eq('id', id).single();
+        if (error || !data) return null;
+        return this.mapTimeOffFromDB(data as TimeOffRow);
+    }
+
+    async createWorkerTimeOff(data: WorkerTimeOffCreateData & { createdBy: string; updatedBy: string }): Promise<WorkerTimeOff> {
+        const { data: created, error } = await supabase
+            .from('worker_time_off')
+            .insert([this.mapTimeOffToDB({ ...data, status: data.status || 'approved' })])
+            .select()
+            .single();
+        if (error) throw new Error(`Failed to create time off: ${error.message}`);
+        return this.mapTimeOffFromDB(created as TimeOffRow);
+    }
+
+    async updateWorkerTimeOff(id: number, data: Partial<WorkerTimeOff>): Promise<WorkerTimeOff> {
+        const { data: updated, error } = await supabase
+            .from('worker_time_off')
+            .update({ ...this.mapTimeOffToDB(data), updated_at: new Date().toISOString() })
+            .eq('id', id)
+            .select()
+            .single();
+        if (error) throw new Error(`Failed to update time off: ${error.message}`);
+        return this.mapTimeOffFromDB(updated as TimeOffRow);
+    }
+
+    async deleteWorkerTimeOff(id: number): Promise<void> {
+        const { error } = await supabase.from('worker_time_off').delete().eq('id', id);
+        if (error) throw new Error(`Failed to delete time off: ${error.message}`);
+    }
+
+    private mapTimeOffFromDB(db: TimeOffRow): WorkerTimeOff {
+        return {
+            id: db.id,
+            salonId: db.salon_id,
+            workerId: db.worker_id,
+            startDate: db.start_date,
+            endDate: db.end_date,
+            reason: db.reason ?? undefined,
+            status: db.status || 'approved',
+            decisionNote: db.decision_note ?? undefined,
+            createdAt: new Date(db.created_at),
+            updatedAt: new Date(db.updated_at),
+            createdBy: db.created_by || 'SYSTEM',
+            updatedBy: db.updated_by || 'SYSTEM',
+        };
+    }
+
+    private mapTimeOffToDB(entry: Partial<WorkerTimeOff>): Partial<TimeOffRow> {
+        const db: Partial<TimeOffRow> = {};
+        if (entry.salonId !== undefined) db.salon_id = entry.salonId;
+        if (entry.workerId !== undefined) db.worker_id = entry.workerId;
+        if (entry.startDate !== undefined) db.start_date = entry.startDate;
+        if (entry.endDate !== undefined) db.end_date = entry.endDate;
+        if (entry.reason !== undefined) db.reason = entry.reason || null;
+        if (entry.status !== undefined) db.status = entry.status;
+        if (entry.decisionNote !== undefined) db.decision_note = entry.decisionNote || null;
+        if (entry.createdBy !== undefined) db.created_by = entry.createdBy;
+        if (entry.updatedBy !== undefined) db.updated_by = entry.updatedBy;
+        return db;
+    }
+
+    private mapWaitlistFromDB(db: WaitlistRow): WaitlistEntry {
+        return {
+            id: db.id,
+            salonId: db.salon_id,
+            clientId: db.client_id ?? undefined,
+            clientName: db.client_name,
+            clientPhone: db.client_phone,
+            clientEmail: db.client_email ?? undefined,
+            preferredDate: db.preferred_date,
+            workerId: db.worker_id ?? undefined,
+            serviceIds: Array.isArray(db.service_ids) ? db.service_ids : [],
+            addonIds: Array.isArray(db.addon_ids) ? db.addon_ids : [],
+            duration: Number(db.duration) || 0,
+            totalPrice: Number(db.total_price) || 0,
+            notes: db.notes ?? undefined,
+            status: db.status || 'waiting',
+            bookingId: db.booking_id ?? undefined,
+            createdAt: new Date(db.created_at),
+            updatedAt: new Date(db.updated_at),
+            createdBy: db.created_by || 'SYSTEM',
+            updatedBy: db.updated_by || 'SYSTEM',
+        };
+    }
+
+    private mapWaitlistToDB(entry: Partial<WaitlistEntry>): Partial<WaitlistRow> {
+        const db: Partial<WaitlistRow> = {};
+        if (entry.salonId !== undefined) db.salon_id = entry.salonId;
+        if (entry.clientId !== undefined) db.client_id = entry.clientId;
+        if (entry.clientName !== undefined) db.client_name = entry.clientName;
+        if (entry.clientPhone !== undefined) db.client_phone = entry.clientPhone;
+        if (entry.clientEmail !== undefined) db.client_email = entry.clientEmail || null;
+        if (entry.preferredDate !== undefined) db.preferred_date = entry.preferredDate;
+        if (entry.workerId !== undefined) db.worker_id = entry.workerId;
+        if (entry.serviceIds !== undefined) db.service_ids = entry.serviceIds;
+        if (entry.addonIds !== undefined) db.addon_ids = entry.addonIds;
+        if (entry.duration !== undefined) db.duration = entry.duration;
+        if (entry.totalPrice !== undefined) db.total_price = entry.totalPrice;
+        if (entry.notes !== undefined) db.notes = entry.notes || null;
+        if (entry.status !== undefined) db.status = entry.status;
+        if (entry.bookingId !== undefined) db.booking_id = entry.bookingId;
+        if (entry.createdBy !== undefined) db.created_by = entry.createdBy;
+        if (entry.updatedBy !== undefined) db.updated_by = entry.updatedBy;
+        return db;
+    }
+
+    async getAddonsForService(serviceId: number): Promise<ServiceAddon[]> {
+        const { data, error } = await supabase
+            .from('service_addon_links')
+            .select('addon:service_addons(*)')
+            .eq('service_id', serviceId);
+
+        if (error) throw new Error(`Failed to fetch service add-on links: ${error.message}`);
+
+        const rows = (data || []) as unknown as { addon: ServiceAddonRow | ServiceAddonRow[] | null }[];
+        return rows
+            .flatMap(row => Array.isArray(row.addon) ? row.addon : (row.addon ? [row.addon] : []))
+            .map(this.mapServiceAddonFromDB)
+            .sort((a: ServiceAddon, b: ServiceAddon) => a.displayOrder - b.displayOrder || a.id - b.id);
+    }
+
+    async setAddonsForService(serviceId: number, addonIds: number[]): Promise<void> {
+        const { error: delError } = await supabase
+            .from('service_addon_links')
+            .delete()
+            .eq('service_id', serviceId);
+
+        if (delError) throw new Error(`Failed to reset service add-on links: ${delError.message}`);
+
+        const unique = Array.from(new Set(addonIds));
+        if (unique.length === 0) return;
+
+        const { error } = await supabase
+            .from('service_addon_links')
+            .insert(unique.map(addonId => ({ service_id: serviceId, addon_id: addonId })));
+
+        if (error) throw new Error(`Failed to link add-ons to service: ${error.message}`);
+    }
+
+    async getBookingAddons(bookingId: number): Promise<BookingAddon[]> {
+        const { data, error } = await supabase
+            .from('booking_addons')
+            .select('*')
+            .eq('booking_id', bookingId);
+
+        if (error) throw new Error(`Failed to fetch booking add-ons: ${error.message}`);
+
+        return ((data || []) as BookingAddonRow[]).map((row) => ({
+            bookingId: row.booking_id,
+            addonId: row.addon_id,
+            name: row.name,
+            priceSnapshot: Number(row.price_snapshot) || 0,
+            durationSnapshot: Number(row.duration_snapshot) || 0
+        }));
+    }
+
+    async setBookingAddons(bookingId: number, addons: BookingAddon[]): Promise<void> {
+        const { error: delError } = await supabase
+            .from('booking_addons')
+            .delete()
+            .eq('booking_id', bookingId);
+
+        if (delError) throw new Error(`Failed to reset booking add-ons: ${delError.message}`);
+        if (addons.length === 0) return;
+
+        const { error } = await supabase
+            .from('booking_addons')
+            .insert(addons.map(a => ({
+                booking_id: bookingId,
+                addon_id: a.addonId,
+                name: a.name,
+                price_snapshot: a.priceSnapshot,
+                duration_snapshot: a.durationSnapshot
+            })));
+
+        if (error) throw new Error(`Failed to save booking add-ons: ${error.message}`);
+    }
+
+    private mapServiceAddonFromDB(db: ServiceAddonRow): ServiceAddon {
+        return {
+            id: db.id,
+            salonId: db.salon_id,
+            name: db.name,
+            description: db.description ?? undefined,
+            extraPrice: Number(db.extra_price) || 0,
+            extraDuration: Number(db.extra_duration) || 0,
+            displayOrder: db.display_order ?? 0,
+            isActive: db.is_active !== false,
+            createdAt: new Date(db.created_at),
+            updatedAt: new Date(db.updated_at),
+            createdBy: db.created_by,
+            updatedBy: db.updated_by
+        };
+    }
+
+    private mapServiceAddonToDB(addon: Partial<ServiceAddon>): Partial<ServiceAddonRow> {
+        const db: Partial<ServiceAddonRow> = {};
+        if (addon.salonId !== undefined) db.salon_id = addon.salonId;
+        if (addon.name !== undefined) db.name = addon.name;
+        if (addon.description !== undefined) db.description = addon.description;
+        if (addon.extraPrice !== undefined) db.extra_price = addon.extraPrice;
+        if (addon.extraDuration !== undefined) db.extra_duration = addon.extraDuration;
+        if (addon.displayOrder !== undefined) db.display_order = addon.displayOrder;
+        if (addon.isActive !== undefined) db.is_active = addon.isActive;
+        if (addon.createdBy !== undefined) db.created_by = addon.createdBy;
+        if (addon.updatedBy !== undefined) db.updated_by = addon.updatedBy;
+        return db;
     }
 
     private mapServiceCategoryFromDB(db: any): ServiceCategory {
@@ -1771,9 +2221,25 @@ export class SupabaseProvider implements IDataProvider {
             notes: db.notes,
             incomeId: db.incomes && db.incomes.length > 0 ? db.incomes[0].id : undefined,
             isSensitive: db.is_sensitive || false,
+            totalPrice: db.total_price !== null && db.total_price !== undefined ? Number(db.total_price) : undefined,
+            depositAmount: Number(db.deposit_amount) || 0,
+            depositStatus: db.deposit_status || 'none',
+            depositReference: db.deposit_reference || undefined,
+            termsAcceptedAt: db.terms_accepted_at ? new Date(db.terms_accepted_at) : undefined,
             // These come from joined queries
             serviceIds: db.booking_services?.map((bs: any) => bs.service_id) || [],
-            workerIds: db.booking_workers?.map((bw: any) => bw.worker_id) || [],
+            workerIds: db.booking_workers?.map((bw: BookingWorkerRow) => bw.worker_id) || [],
+            primaryWorkerId: db.booking_workers?.find((bw: BookingWorkerRow) => bw.is_primary)?.worker_id
+                ?? db.booking_workers?.[0]?.worker_id
+                ?? undefined,
+            addonIds: db.booking_addons?.map((ba: BookingAddonRow) => ba.addon_id) || [],
+            addons: db.booking_addons?.map((ba: BookingAddonRow) => ({
+                bookingId: db.id,
+                addonId: ba.addon_id,
+                name: ba.name,
+                priceSnapshot: Number(ba.price_snapshot) || 0,
+                durationSnapshot: Number(ba.duration_snapshot) || 0
+            })) || [],
             createdAt: new Date(db.created_at),
             updatedAt: new Date(db.updated_at),
             isActive: db.is_active !== false,
@@ -1792,6 +2258,11 @@ export class SupabaseProvider implements IDataProvider {
         if (booking.status !== undefined) db.status = booking.status;
         if (booking.notes !== undefined) db.notes = booking.notes;
         if (booking.isSensitive !== undefined) db.is_sensitive = booking.isSensitive;
+        if (booking.totalPrice !== undefined) db.total_price = booking.totalPrice;
+        if (booking.depositAmount !== undefined) db.deposit_amount = booking.depositAmount;
+        if (booking.depositStatus !== undefined) db.deposit_status = booking.depositStatus;
+        if (booking.depositReference !== undefined) db.deposit_reference = booking.depositReference;
+        if (booking.termsAcceptedAt !== undefined) db.terms_accepted_at = booking.termsAcceptedAt;
         if (booking.isActive !== undefined) db.is_active = booking.isActive;
         if (booking.createdBy !== undefined) db.created_by = booking.createdBy;
         if (booking.updatedBy !== undefined) db.updated_by = booking.updatedBy;
@@ -2530,6 +3001,174 @@ export class SupabaseProvider implements IDataProvider {
         if (!promoCode) return;
 
         await this.updatePromoCode(id, { usageCount: promoCode.usageCount + 1 });
+    }
+
+    // ============================================
+    // REFERRALS
+    // ============================================
+
+    private mapReferralSettingsFromDB(db: any): ReferralSettings {
+        return {
+            id: db.id,
+            salonId: db.salon_id,
+            isActive: db.is_active ?? false,
+            referrerRewardType: db.referrer_reward_type || 'percentage',
+            referrerRewardValue: Number(db.referrer_reward_value) || 10,
+            referredRewardType: db.referred_reward_type || 'percentage',
+            referredRewardValue: Number(db.referred_reward_value) || 10,
+            maxReferralsPerClient: db.max_referrals_per_client,
+            rewardExpiryDays: db.reward_expiry_days || 90,
+            createdAt: new Date(db.created_at),
+            updatedAt: new Date(db.updated_at),
+        };
+    }
+
+    private mapReferralFromDB(db: any): Referral {
+        return {
+            id: db.id,
+            salonId: db.salon_id,
+            referrerClientId: db.referrer_client_id,
+            referredClientId: db.referred_client_id,
+            referralCode: db.referral_code,
+            status: db.status,
+            referrerPromoCodeId: db.referrer_promo_code_id,
+            referredPromoCodeId: db.referred_promo_code_id,
+            referrerRewardUsed: db.referrer_reward_used ?? false,
+            referredRewardUsed: db.referred_reward_used ?? false,
+            completedAt: db.completed_at ? new Date(db.completed_at) : null,
+            createdAt: new Date(db.created_at),
+            updatedAt: new Date(db.updated_at),
+        };
+    }
+
+    async getReferralSettings(salonId: number): Promise<ReferralSettings | null> {
+        const { data, error } = await supabase
+            .from('referral_settings')
+            .select('*')
+            .eq('salon_id', salonId)
+            .single();
+
+        if (error || !data) return null;
+        return this.mapReferralSettingsFromDB(data);
+    }
+
+    async upsertReferralSettings(salonId: number, data: Partial<ReferralSettings>): Promise<ReferralSettings> {
+        const dbData: Record<string, unknown> = { salon_id: salonId };
+        if (data.isActive !== undefined) dbData.is_active = data.isActive;
+        if (data.referrerRewardType !== undefined) dbData.referrer_reward_type = data.referrerRewardType;
+        if (data.referrerRewardValue !== undefined) dbData.referrer_reward_value = data.referrerRewardValue;
+        if (data.referredRewardType !== undefined) dbData.referred_reward_type = data.referredRewardType;
+        if (data.referredRewardValue !== undefined) dbData.referred_reward_value = data.referredRewardValue;
+        if (data.maxReferralsPerClient !== undefined) dbData.max_referrals_per_client = data.maxReferralsPerClient;
+        if (data.rewardExpiryDays !== undefined) dbData.reward_expiry_days = data.rewardExpiryDays;
+        dbData.updated_at = new Date().toISOString();
+
+        const { data: upserted, error } = await supabase
+            .from('referral_settings')
+            .upsert(dbData, { onConflict: 'salon_id' })
+            .select()
+            .single();
+
+        if (error) throw new Error(`Failed to upsert referral settings: ${error.message}`);
+        return this.mapReferralSettingsFromDB(upserted);
+    }
+
+    async getReferrals(salonId: number): Promise<Referral[]> {
+        const { data, error } = await supabase
+            .from('referrals')
+            .select('*')
+            .eq('salon_id', salonId)
+            .order('created_at', { ascending: false });
+
+        if (error) throw new Error(`Failed to fetch referrals: ${error.message}`);
+        return (data || []).map(this.mapReferralFromDB);
+    }
+
+    async getReferral(id: number): Promise<Referral | null> {
+        const { data, error } = await supabase
+            .from('referrals')
+            .select('*')
+            .eq('id', id)
+            .single();
+
+        if (error || !data) return null;
+        return this.mapReferralFromDB(data);
+    }
+
+    async getReferralsByReferrer(clientId: number): Promise<Referral[]> {
+        const { data, error } = await supabase
+            .from('referrals')
+            .select('*')
+            .eq('referrer_client_id', clientId)
+            .order('created_at', { ascending: false });
+
+        if (error) throw new Error(`Failed to fetch referrals by referrer: ${error.message}`);
+        return (data || []).map(this.mapReferralFromDB);
+    }
+
+    async getReferralByReferred(clientId: number): Promise<Referral | null> {
+        const { data, error } = await supabase
+            .from('referrals')
+            .select('*')
+            .eq('referred_client_id', clientId)
+            .maybeSingle();
+
+        if (error) throw new Error(`Failed to fetch referral by referred: ${error.message}`);
+        return data ? this.mapReferralFromDB(data) : null;
+    }
+
+    async createReferral(data: Omit<Referral, 'id' | 'createdAt' | 'updatedAt'>): Promise<Referral> {
+        const { data: created, error } = await supabase
+            .from('referrals')
+            .insert([{
+                salon_id: data.salonId,
+                referrer_client_id: data.referrerClientId,
+                referred_client_id: data.referredClientId,
+                referral_code: data.referralCode,
+                status: data.status,
+                referrer_promo_code_id: data.referrerPromoCodeId,
+                referred_promo_code_id: data.referredPromoCodeId,
+                referrer_reward_used: data.referrerRewardUsed,
+                referred_reward_used: data.referredRewardUsed,
+                completed_at: data.completedAt?.toISOString() || null,
+            }])
+            .select()
+            .single();
+
+        if (error) throw new Error(`Failed to create referral: ${error.message}`);
+        return this.mapReferralFromDB(created);
+    }
+
+    async updateReferral(id: number, data: Partial<Referral>): Promise<Referral> {
+        const dbData: Record<string, unknown> = { updated_at: new Date().toISOString() };
+        if (data.status !== undefined) dbData.status = data.status;
+        if (data.referrerPromoCodeId !== undefined) dbData.referrer_promo_code_id = data.referrerPromoCodeId;
+        if (data.referredPromoCodeId !== undefined) dbData.referred_promo_code_id = data.referredPromoCodeId;
+        if (data.referrerRewardUsed !== undefined) dbData.referrer_reward_used = data.referrerRewardUsed;
+        if (data.referredRewardUsed !== undefined) dbData.referred_reward_used = data.referredRewardUsed;
+        if (data.completedAt !== undefined) dbData.completed_at = data.completedAt?.toISOString() || null;
+
+        const { data: updated, error } = await supabase
+            .from('referrals')
+            .update(dbData)
+            .eq('id', id)
+            .select()
+            .single();
+
+        if (error) throw new Error(`Failed to update referral: ${error.message}`);
+        return this.mapReferralFromDB(updated);
+    }
+
+    async getClientByReferralCode(salonId: number, code: string): Promise<Client | null> {
+        const { data, error } = await supabase
+            .from('clients')
+            .select('*')
+            .eq('salon_id', salonId)
+            .eq('referral_code', code)
+            .single();
+
+        if (error || !data) return null;
+        return this.mapClientFromDB(data);
     }
 
     // ============================================

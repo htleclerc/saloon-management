@@ -1,67 +1,142 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
 import TeamLayout from "@/components/layout/TeamLayout";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
-import { Calendar, Clock, Plus, User } from "lucide-react";
+import DayTimeline from "@/components/schedule/DayTimeline";
+import WorkingHoursModal from "@/components/schedule/WorkingHoursModal";
+import TimeOffForm, { type TimeOffFormValues } from "@/components/schedule/TimeOffForm";
+import TimeOffList from "@/components/schedule/TimeOffList";
+import WeekGrid from "@/components/schedule/WeekGrid";
+import { Calendar, CalendarOff, ChevronLeft, ChevronRight, Clock, Plus } from "lucide-react";
 import { useTranslation } from "@/i18n";
-
+import { useAuth } from "@/context/AuthProvider";
 import { useWorkers } from "@/hooks/useServices";
-import { performanceStatsService } from "@/lib/services";
-import { useEffect, useState } from "react";
+import { scheduleService, timeOffService, workerService, salonService, notificationService } from "@/lib/services";
+import { useToast } from "@/context/ToastProvider";
+import { useConfirm } from "@/context/ConfirmProvider";
+import { addDays, toIsoDate, weekStartOf, type DaySchedule, type WeekSchedule } from "@/lib/domain/rules/scheduleRules";
+import { BOOKING_STATUS_FILTER_OPTIONS, getBookingStatusColor } from "@/lib/constants/bookingStatus";
+import type { OpeningHours, SalonWorker, WeeklySchedule, WorkerTimeOff } from "@/types";
 
-const weekDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const hours = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00"];
-
-const formatDate = (date: Date): string => {
-    const options: Intl.DateTimeFormatOptions = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
-    return date.toLocaleDateString('en-US', options);
-};
-
-const getWeekRange = (date: Date): string => {
-    const startOfWeek = new Date(date);
-    const day = startOfWeek.getDay();
-    const diff = startOfWeek.getDate() - day + (day === 0 ? -6 : 1); // Adjust to Monday
-    startOfWeek.setDate(diff);
-
-    const endOfWeek = new Date(startOfWeek);
-    endOfWeek.setDate(startOfWeek.getDate() + 6);
-
-    const options: Intl.DateTimeFormatOptions = { month: 'long', day: 'numeric', year: 'numeric' };
-    return `${startOfWeek.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} to ${endOfWeek.toLocaleDateString('en-US', options)}`;
+const parseIso = (date: string): Date => {
+    const [y, m, d] = date.split("-").map(Number);
+    return new Date(y, m - 1, d);
 };
 
 export default function TeamSchedulesPage() {
-    const { t } = useTranslation();
-    const { workers } = useWorkers();
-    const [scheduleData, setScheduleData] = useState<Record<string, Record<string, { available: boolean; appointments: number }>>>({});
-    const [currentDate, setCurrentDate] = useState<Date>(new Date());
-    const [showDefaultHoursModal, setShowDefaultHoursModal] = useState(false);
+    const { t, language } = useTranslation();
+    const { activeSalonId } = useAuth();
+    const salonId = activeSalonId ? Number(activeSalonId) : 0;
+    const { workers, fetchWorkers } = useWorkers();
+    const { showToast } = useToast();
+    const { confirm } = useConfirm();
+
+    const [selectedDate, setSelectedDate] = useState<string>(() => toIsoDate(new Date()));
+    const [week, setWeek] = useState<(WeekSchedule & { workers: SalonWorker[] }) | null>(null);
+    const [day, setDay] = useState<DaySchedule | null>(null);
+    const [loadingWeek, setLoadingWeek] = useState(false);
+    const [loadingDay, setLoadingDay] = useState(false);
+    const [showHoursModal, setShowHoursModal] = useState(false);
     const [showTimeOffModal, setShowTimeOffModal] = useState(false);
+    const [openingHours, setOpeningHours] = useState<OpeningHours[] | undefined>(undefined);
+    const [timeOffs, setTimeOffs] = useState<WorkerTimeOff[]>([]);
 
+    const weekStart = weekStartOf(selectedDate);
+
+    const loadWeek = useCallback(async () => {
+        if (!salonId) return;
+        setLoadingWeek(true);
+        try {
+            setWeek(await scheduleService.getWeekSchedule(salonId, weekStart));
+        } finally {
+            setLoadingWeek(false);
+        }
+    }, [salonId, weekStart]);
+
+    const loadDay = useCallback(async () => {
+        if (!salonId) return;
+        setLoadingDay(true);
+        try {
+            setDay(await scheduleService.getDaySchedule(salonId, selectedDate));
+        } finally {
+            setLoadingDay(false);
+        }
+    }, [salonId, selectedDate]);
+
+    const loadTimeOffs = useCallback(async () => {
+        if (!salonId) return;
+        // Pending requests plus everything ending from this week on
+        const [pending, upcoming] = await Promise.all([
+            timeOffService.getPending(salonId),
+            timeOffService.getAll(salonId, { from: weekStart }),
+        ]);
+        const seen = new Set<number>();
+        setTimeOffs([...pending, ...upcoming].filter(e => (seen.has(e.id) ? false : (seen.add(e.id), true))));
+    }, [salonId, weekStart]);
+
+    useEffect(() => { loadWeek(); }, [loadWeek]);
+    useEffect(() => { loadDay(); }, [loadDay]);
+    useEffect(() => { loadTimeOffs(); }, [loadTimeOffs]);
     useEffect(() => {
-        const loadStats = async () => {
-            const data = await performanceStatsService.getTeamScheduleStats(1);
-            setScheduleData(data);
-        };
-        loadStats();
-    }, []);
+        if (!salonId) return;
+        salonService.getSettings(salonId).then(settings => setOpeningHours(settings?.openingHours)).catch(() => setOpeningHours(undefined));
+    }, [salonId]);
 
-    const handlePreviousDay = () => {
-        const newDate = new Date(currentDate);
-        newDate.setDate(currentDate.getDate() - 1);
-        setCurrentDate(newDate);
+    const teamWorkers = week?.workers ?? workers;
+    const reloadPlanning = () => { loadWeek(); loadDay(); };
+
+    const handleSaveHours = async (workerIds: number[], schedule: WeeklySchedule) => {
+        for (const id of workerIds) await workerService.update(id, { weeklySchedule: schedule });
+        showToast(t("common.success"), t("team.schedule.hoursSaved", { count: workerIds.length }), "success");
+        fetchWorkers(salonId);
+        reloadPlanning();
     };
 
-    const handleToday = () => {
-        setCurrentDate(new Date());
+    const handleAddTimeOff = async (values: TimeOffFormValues) => {
+        await timeOffService.create({ salonId, workerId: values.workerId, startDate: values.startDate, endDate: values.endDate, reason: values.reason || undefined });
+        showToast(t("common.success"), t("team.schedule.timeOffSaved"), "success");
+        loadTimeOffs();
+        reloadPlanning();
     };
 
-    const handleNextDay = () => {
-        const newDate = new Date(currentDate);
-        newDate.setDate(currentDate.getDate() + 1);
-        setCurrentDate(newDate);
+    const notifyWorker = async (entry: WorkerTimeOff, status: 'approved' | 'rejected') => {
+        const userCode = await workerService.getUserCode(entry.workerId);
+        if (!userCode) return;
+        await notificationService.create({
+            userCode,
+            type: status === 'approved' ? 'success' : 'warning',
+            title: t(`team.schedule.notifyTimeOff.${status}Title`),
+            message: t(`team.schedule.notifyTimeOff.${status}Message`, { start: entry.startDate, end: entry.endDate }),
+        });
     };
+
+    const handleDecide = async (entry: WorkerTimeOff, status: 'approved' | 'rejected') => {
+        try {
+            await timeOffService.decide(entry.id, { status }, ({ entry: updated }) => notifyWorker(updated, status));
+            showToast(t("common.success"), t(`team.schedule.timeOffStatus.${status}`), "success");
+            loadTimeOffs();
+            reloadPlanning();
+        } catch (err) {
+            showToast(t("common.error"), err instanceof Error ? err.message : t("common.error"), "error");
+        }
+    };
+
+    const handleRemoveTimeOff = async (entry: WorkerTimeOff) => {
+        const ok = await confirm({ title: t("team.schedule.removeTimeOff"), message: t("team.schedule.removeTimeOffConfirm"), type: "warning", confirmText: t("common.delete"), cancelText: t("common.cancel") });
+        if (!ok) return;
+        await timeOffService.remove(entry.id);
+        loadTimeOffs();
+        reloadPlanning();
+    };
+
+    const pendingCount = timeOffs.filter(e => e.status === 'pending').length;
+
+    const formatLongDate = (iso: string) => parseIso(iso).toLocaleDateString(language, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+    const weekRange = `${parseIso(weekStart).toLocaleDateString(language, { month: "long", day: "numeric" })} – ${parseIso(addDays(weekStart, 6)).toLocaleDateString(language, { month: "long", day: "numeric", year: "numeric" })}`;
+    const today = toIsoDate(new Date());
+
     return (
         <TeamLayout
             title={t("team.schedules")}
@@ -69,11 +144,11 @@ export default function TeamSchedulesPage() {
         >
             {/* Quick Actions */}
             <div className="flex justify-end gap-3">
-                <Button variant="outline" size="sm" onClick={() => setShowDefaultHoursModal(true)}>
+                <Button variant="outline" size="sm" onClick={() => setShowHoursModal(true)} data-testid="open-hours">
                     <Clock className="w-4 h-4" />
-                    {t("team.defaultHours")}
+                    {t("team.schedule.workingHours")}
                 </Button>
-                <Button variant="primary" size="sm" onClick={() => setShowTimeOffModal(true)}>
+                <Button variant="primary" size="sm" onClick={() => setShowTimeOffModal(true)} data-testid="open-time-off">
                     <Plus className="w-4 h-4" />
                     {t("team.addTimeOff")}
                 </Button>
@@ -81,63 +156,37 @@ export default function TeamSchedulesPage() {
 
             {/* Weekly Schedule Grid */}
             <Card>
-                <div className="flex items-center gap-3 mb-4">
-                    <div className="w-10 h-10 bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-primary-dark)] rounded-lg flex items-center justify-center">
-                        <Calendar className="w-5 h-5 text-white" />
+                <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+                    <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-primary-dark)] rounded-lg flex items-center justify-center">
+                            <Calendar className="w-5 h-5 text-white" />
+                        </div>
+                        <div>
+                            <h3 className="font-semibold text-gray-900">{t("team.weeklySchedule")}</h3>
+                            <p className="text-xs text-gray-500" data-testid="week-range">{t("team.weekOf")} {weekRange}</p>
+                        </div>
                     </div>
-                    <div>
-                        <h3 className="font-semibold text-gray-900">{t("team.weeklySchedule")}</h3>
-                        <p className="text-xs text-gray-500">{t("team.weekOf")} {getWeekRange(currentDate)}</p>
+                    <div className="flex gap-2 items-center">
+                        <Button variant="outline" size="sm" onClick={() => setSelectedDate(addDays(weekStart, -7))} aria-label={t("team.schedule.prevWeek")} data-testid="prev-week">
+                            <ChevronLeft className="w-4 h-4" />
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => setSelectedDate(today)}>{t("team.schedule.thisWeek")}</Button>
+                        <Button variant="outline" size="sm" onClick={() => setSelectedDate(addDays(weekStart, 7))} aria-label={t("team.schedule.nextWeek")} data-testid="next-week">
+                            <ChevronRight className="w-4 h-4" />
+                        </Button>
                     </div>
                 </div>
 
-                <div className="overflow-x-auto">
-                    <table className="w-full min-w-[700px]">
-                        <thead>
-                            <tr className="border-b border-gray-100">
-                                <th className="py-3 px-2 text-left text-sm font-semibold text-gray-600 w-32">{t("team.team")}</th>
-                                {weekDays.map((day) => (
-                                    <th key={day} className="py-3 px-2 text-center text-sm font-semibold text-gray-600">{t("common.days." + day)}</th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {workers.map((member) => (
-                                <tr key={member.id} className="border-b border-gray-50 hover:bg-gray-50">
-                                    <td className="py-3 px-2">
-                                        <div className="flex items-center gap-2">
-                                            <div className="w-8 h-8 rounded-full flex items-center justify-center text-white font-semibold text-xs" style={{ backgroundColor: member.color || "var(--color-primary)" }}>
-                                                {member.name[0]}
-                                            </div>
-                                            <span className="font-medium text-gray-900 text-sm">{member.name}</span>
-                                        </div>
-                                    </td>
-                                    {weekDays.map((day) => {
-                                        const data = scheduleData[member.name]?.[day] || { available: false, appointments: 0 };
-                                        return (
-                                            <td key={day} className="py-3 px-2 text-center">
-                                                {data.available ? (
-                                                    <div className="flex flex-col items-center">
-                                                        <span className="px-2 py-1 bg-[var(--color-success-light)] text-[var(--color-success)] text-xs rounded-full font-medium">
-                                                            {data.appointments} {t("team.apt")}
-                                                        </span>
-                                                    </div>
-                                                ) : (
-                                                    <span className="px-2 py-1 bg-gray-100 text-gray-500 text-xs rounded-full">
-                                                        {t("team.off")}
-                                                    </span>
-                                                )}
-                                            </td>
-                                        );
-                                    })}
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                {week ? (
+                    <div className={loadingWeek ? "opacity-60 transition-opacity" : ""}>
+                        <WeekGrid schedule={week} workers={week.workers} selectedDate={selectedDate} onSelectDate={setSelectedDate} workerHref={w => `/team/detail/${w.id}`} />
+                    </div>
+                ) : (
+                    <p className="text-sm text-gray-500 py-6 text-center">{t("common.loading")}</p>
+                )}
             </Card>
 
-            {/* Today's Timeline */}
+            {/* Day Timeline */}
             <Card>
                 <div className="flex items-center justify-between mb-4 flex-wrap gap-4">
                     <div className="flex items-center gap-3">
@@ -145,196 +194,79 @@ export default function TeamSchedulesPage() {
                             <Clock className="w-5 h-5 text-white" />
                         </div>
                         <div>
-                            <h3 className="font-semibold text-gray-900">{t("team.today")}</h3>
-                            <p className="text-xs text-gray-500">{formatDate(currentDate)}</p>
+                            <h3 className="font-semibold text-gray-900">{selectedDate === today ? t("team.today") : t("team.schedule.dayTimeline")}</h3>
+                            <p className="text-xs text-gray-500" data-testid="selected-date">{formatLongDate(selectedDate)}</p>
                         </div>
                     </div>
                     <div className="flex gap-2 items-center flex-wrap">
                         <input
                             type="date"
-                            value={currentDate.toISOString().split('T')[0]}
-                            onChange={(e) => {
-                                const newDate = new Date(e.target.value);
-                                if (!isNaN(newDate.getTime())) {
-                                    setCurrentDate(newDate);
-                                }
-                            }}
+                            value={selectedDate}
+                            onChange={(e) => { if (e.target.value) setSelectedDate(e.target.value); }}
                             className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-light)]"
                         />
                         <div className="flex gap-2">
-                            <Button variant="outline" size="sm" onClick={handlePreviousDay}>{t("team.yesterday")}</Button>
-                            <Button variant="primary" size="sm" onClick={handleToday}>{t("team.today")}</Button>
-                            <Button variant="outline" size="sm" onClick={handleNextDay}>{t("team.tomorrow")}</Button>
+                            <Button variant="outline" size="sm" onClick={() => setSelectedDate(addDays(selectedDate, -1))}>{t("team.yesterday")}</Button>
+                            <Button variant="primary" size="sm" onClick={() => setSelectedDate(today)}>{t("team.today")}</Button>
+                            <Button variant="outline" size="sm" onClick={() => setSelectedDate(addDays(selectedDate, 1))}>{t("team.tomorrow")}</Button>
                         </div>
                     </div>
                 </div>
 
-                <div className="overflow-x-auto">
-                    <div className="flex gap-2 min-w-[800px]">
-                        {/* Time Column */}
-                        <div className="w-16 flex-shrink-0">
-                            <div className="h-10" /> {/* Header spacer */}
-                            {hours.map((hour) => (
-                                <div key={hour} className="h-12 flex items-center text-xs text-gray-500">
-                                    {hour}
-                                </div>
-                            ))}
-                        </div>
-
-                        {/* Team Member Columns */}
-                        {workers.slice(0, 4).map((member) => (
-                            <div key={member.id} className="flex-1 min-w-[120px]">
-                                <div className="h-10 flex items-center justify-center">
-                                    <span className="px-3 py-1 text-white text-xs rounded-full font-medium" style={{ backgroundColor: member.color || "var(--color-primary)" }}>
-                                        {member.name}
-                                    </span>
-                                </div>
-                                {hours.map((hour, idx) => (
-                                    <div key={hour} className="h-12 border border-gray-100 rounded-lg m-0.5 hover:bg-[var(--color-primary-light)] cursor-pointer transition-colors flex items-center justify-center">
-                                        {idx % 3 === 0 && (
-                                            <span className="text-xs text-[var(--color-primary)] font-medium">{t("team.apt")}</span>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
-                        ))}
+                {day ? (
+                    <div className={loadingDay ? "opacity-60 transition-opacity" : ""}>
+                        <DayTimeline schedule={day} workers={workers.length > 0 ? workers : (week?.workers ?? [])} />
                     </div>
+                ) : (
+                    <p className="text-sm text-gray-500 py-6 text-center">{t("common.loading")}</p>
+                )}
+
+                {/* Legend */}
+                <div className="flex flex-wrap gap-2 mt-4 pt-3 border-t border-gray-100">
+                    <span className="text-xs text-gray-500 mr-1">{t("team.schedule.legend")}:</span>
+                    {BOOKING_STATUS_FILTER_OPTIONS.map(option => (
+                        <span key={option.code} className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${getBookingStatusColor(option.code)}`}>{t(option.labelKey)}</span>
+                    ))}
                 </div>
             </Card>
 
-            {/* Default Hours Modal */}
-            {showDefaultHoursModal && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                    <Card className="max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-                        <div className="flex items-center justify-between mb-4 pb-4 border-b">
-                            <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-primary-dark)] rounded-lg flex items-center justify-center">
-                                    <Clock className="w-5 h-5 text-white" />
-                                </div>
-                                <div>
-                                    <h3 className="font-semibold text-gray-900">{t("team.defaultHours")}</h3>
-                                    <p className="text-xs text-gray-500">{t("team.setDefaultWorkingHours")}</p>
-                                </div>
-                            </div>
-                            <button
-                                onClick={() => setShowDefaultHoursModal(false)}
-                                className="text-gray-400 hover:text-gray-600"
-                            >
-                                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                </svg>
-                            </button>
+            {/* Time off */}
+            <Card>
+                <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
+                    <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-gradient-to-br from-[var(--color-warning)] to-[var(--color-warning)] opacity-90 rounded-lg flex items-center justify-center">
+                            <CalendarOff className="w-5 h-5 text-white" />
                         </div>
-                        <div className="space-y-3">
-                            {weekDays.map((day) => (
-                                <div key={day} className="flex items-center gap-4 p-3 bg-gray-50 rounded-lg">
-                                    <span className="w-20 font-medium text-gray-900">{t("common.days." + day)}</span>
-                                    <div className="flex items-center gap-2 flex-1">
-                                        <input
-                                            type="time"
-                                            defaultValue="09:00"
-                                            className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-light)]"
-                                        />
-                                        <span className="text-gray-500">-</span>
-                                        <input
-                                            type="time"
-                                            defaultValue="18:00"
-                                            className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-light)]"
-                                        />
-                                        <label className="flex items-center gap-2">
-                                            <input type="checkbox" className="w-4 h-4 rounded" defaultChecked={day !== "Sun"} />
-                                            <span className="text-sm text-gray-600">{t("team.active")}</span>
-                                        </label>
-                                    </div>
-                                </div>
-                            ))}
+                        <div>
+                            <h3 className="font-semibold text-gray-900">{t("team.schedule.timeOffTitle")}</h3>
+                            <p className="text-xs text-gray-500">
+                                {pendingCount > 0 ? t("team.schedule.pendingRequests", { count: pendingCount }) : t("team.schedule.timeOffHint")}
+                            </p>
                         </div>
-                        <div className="flex justify-end gap-3 mt-6 pt-4 border-t">
-                            <Button variant="outline" size="sm" onClick={() => setShowDefaultHoursModal(false)}>
-                                {t("common.cancel")}
-                            </Button>
-                            <Button variant="primary" size="sm" onClick={() => {
-                                // Here you would save the default hours
-                                setShowDefaultHoursModal(false);
-                            }}>
-                                {t("common.save")}
-                            </Button>
-                        </div>
-                    </Card>
+                    </div>
                 </div>
+                <TimeOffList entries={timeOffs} workers={teamWorkers} onDecide={handleDecide} onRemove={handleRemoveTimeOff} emptyLabel={t("team.schedule.noTimeOff")} />
+            </Card>
+
+            {showHoursModal && (
+                <WorkingHoursModal
+                    workers={teamWorkers}
+                    openingHours={openingHours}
+                    onClose={() => setShowHoursModal(false)}
+                    onSave={handleSaveHours}
+                />
             )}
 
-            {/* Add Time Off Modal */}
             {showTimeOffModal && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                    <Card className="max-w-lg w-full">
-                        <div className="flex items-center justify-between mb-4 pb-4 border-b">
-                            <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 bg-gradient-to-br from-[var(--color-secondary)] to-[var(--color-secondary-dark)] rounded-lg flex items-center justify-center">
-                                    <Calendar className="w-5 h-5 text-white" />
-                                </div>
-                                <div>
-                                    <h3 className="font-semibold text-gray-900">{t("team.addTimeOff")}</h3>
-                                    <p className="text-xs text-gray-500">{t("team.requestTimeOff")}</p>
-                                </div>
-                            </div>
-                            <button
-                                onClick={() => setShowTimeOffModal(false)}
-                                className="text-gray-400 hover:text-gray-600"
-                            >
-                                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                </svg>
-                            </button>
-                        </div>
-                        <div className="space-y-4">
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-2">{t("team.teamMember")}</label>
-                                <select className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-light)] text-sm">
-                                    <option value="">{t("team.selectMember")}</option>
-                                    {workers.map((member) => (
-                                        <option key={member.id} value={member.id}>{member.name}</option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">{t("team.startDate")}</label>
-                                    <input
-                                        type="date"
-                                        className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-light)] text-sm"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">{t("team.endDate")}</label>
-                                    <input
-                                        type="date"
-                                        className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-light)] text-sm"
-                                    />
-                                </div>
-                            </div>
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-2">{t("team.reason")}</label>
-                                <textarea
-                                    rows={3}
-                                    className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-light)] text-sm"
-                                    placeholder={t("team.reasonPlaceholder")}
-                                ></textarea>
-                            </div>
-                        </div>
-                        <div className="flex justify-end gap-3 mt-6 pt-4 border-t">
-                            <Button variant="outline" size="sm" onClick={() => setShowTimeOffModal(false)}>
-                                {t("common.cancel")}
-                            </Button>
-                            <Button variant="primary" size="sm" onClick={() => {
-                                // Here you would save the time off request
-                                setShowTimeOffModal(false);
-                            }}>
-                                {t("common.save")}
-                            </Button>
-                        </div>
-                    </Card>
-                </div>
+                <TimeOffForm
+                    workers={teamWorkers}
+                    defaultDate={selectedDate}
+                    title={t("team.addTimeOff")}
+                    hint={t("team.requestTimeOff")}
+                    submitLabel={t("common.save")}
+                    onClose={() => setShowTimeOffModal(false)}
+                    onSubmit={handleAddTimeOff}
+                />
             )}
         </TeamLayout>
     );

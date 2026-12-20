@@ -15,9 +15,12 @@ import {
     // Analytics
     DashboardAnalytics,
     // Services
-    ServiceCategory, Service, Product,
+    ServiceCategory, Service, ServiceAddon, Product,
     // Bookings
-    Booking, BookingWithRelations, BookingCreateData, BookingFilters,
+    Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingAddon,
+    // Waitlist
+    WaitlistEntry, WaitlistEntryCreateData,
+    WorkerTimeOff, WorkerTimeOffCreateData, TimeOffFilters,
     // Incomes
     Income, IncomeWithRelations, IncomeCreateData, IncomeWorkerShare, IncomeFilters,
     // Expenses
@@ -26,6 +29,8 @@ import {
     Review, ReviewFilters,
     // Promo
     PromoCode,
+    // Referrals
+    ReferralSettings, Referral,
     // Payroll
     SalaryPayment, PaymentStatusHistory, PaymentStatus, PayrollFilters,
     // Audit
@@ -40,12 +45,13 @@ export type {
     SalonWorker, WorkerStats,
     Client, ClientStats, ClientAnalytics,
     DashboardAnalytics,
-    ServiceCategory, Service, Product,
-    Booking, BookingWithRelations, BookingCreateData, BookingFilters,
+    ServiceCategory, Service, ServiceAddon, Product,
+    Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingAddon,
     Income, IncomeWithRelations, IncomeCreateData, IncomeWorkerShare, IncomeFilters,
     ExpenseCategory, Expense, ExpenseFilters,
     Review, ReviewFilters,
     PromoCode,
+    ReferralSettings, Referral,
     SalaryPayment, PaymentStatusHistory, PaymentStatus, PayrollFilters,
     InteractionHistory, SalonComment,
     PaginationParams, PaginatedResponse
@@ -178,14 +184,47 @@ export interface IDataProvider {
     deleteBooking(id: number): Promise<void>;
 
     // Booking-Worker Junction
-    addWorkerToBooking(bookingId: number, workerId: number): Promise<void>;
+    addWorkerToBooking(bookingId: number, workerId: number, isPrimary?: boolean): Promise<void>;
     removeWorkerFromBooking(bookingId: number, workerId: number): Promise<void>;
     getBookingWorkers(bookingId: number): Promise<SalonWorker[]>;
+    /** Replace the whole team of a booking; the primary stylist defaults to the first id */
+    setBookingWorkers(bookingId: number, workerIds: number[], primaryWorkerId?: number): Promise<void>;
 
     // Booking-Service Junction
     addServiceToBooking(bookingId: number, serviceId: number): Promise<void>;
     removeServiceFromBooking(bookingId: number, serviceId: number): Promise<void>;
     getBookingServices(bookingId: number): Promise<Service[]>;
+
+    // Service Add-ons (catalog per salon)
+    getServiceAddons(salonId: number): Promise<ServiceAddon[]>;
+    getServiceAddon(id: number): Promise<ServiceAddon | null>;
+    createServiceAddon(data: Omit<ServiceAddon, 'id' | 'createdAt' | 'updatedAt'>): Promise<ServiceAddon>;
+    updateServiceAddon(id: number, data: Partial<ServiceAddon>): Promise<ServiceAddon>;
+    deleteServiceAddon(id: number): Promise<void>;
+
+    // Service-Addon links (which add-ons are offered on a service)
+    getAddonsForService(serviceId: number): Promise<ServiceAddon[]>;
+    setAddonsForService(serviceId: number, addonIds: number[]): Promise<void>;
+
+    // Booking-Addon junction (snapshots)
+    getBookingAddons(bookingId: number): Promise<BookingAddon[]>;
+    setBookingAddons(bookingId: number, addons: BookingAddon[]): Promise<void>;
+
+    // ============================================
+    // WAITLIST (clients waiting for a slot)
+    // ============================================
+    getWaitlistEntries(salonId: number, filters?: { status?: WaitlistEntry['status']; fromDate?: string }): Promise<WaitlistEntry[]>;
+    getWaitlistEntry(id: number): Promise<WaitlistEntry | null>;
+    createWaitlistEntry(data: WaitlistEntryCreateData & { createdBy: string; updatedBy: string }): Promise<WaitlistEntry>;
+    updateWaitlistEntry(id: number, data: Partial<WaitlistEntry>): Promise<WaitlistEntry>;
+    deleteWaitlistEntry(id: number): Promise<void>;
+
+    // Stylist time off
+    getWorkerTimeOffs(salonId: number, filters?: TimeOffFilters): Promise<WorkerTimeOff[]>;
+    getWorkerTimeOff(id: number): Promise<WorkerTimeOff | null>;
+    createWorkerTimeOff(data: WorkerTimeOffCreateData & { createdBy: string; updatedBy: string }): Promise<WorkerTimeOff>;
+    updateWorkerTimeOff(id: number, data: Partial<WorkerTimeOff>): Promise<WorkerTimeOff>;
+    deleteWorkerTimeOff(id: number): Promise<void>;
 
     // ============================================
     // INCOMES
@@ -257,6 +296,19 @@ export interface IDataProvider {
     updatePromoCode(id: number, data: Partial<PromoCode>): Promise<PromoCode>;
     deletePromoCode(id: number): Promise<void>;
     incrementPromoCodeUsage(id: number): Promise<void>;
+
+    // ============================================
+    // REFERRALS
+    // ============================================
+    getReferralSettings(salonId: number): Promise<ReferralSettings | null>;
+    upsertReferralSettings(salonId: number, data: Partial<ReferralSettings>): Promise<ReferralSettings>;
+    getReferrals(salonId: number): Promise<Referral[]>;
+    getReferral(id: number): Promise<Referral | null>;
+    getReferralsByReferrer(clientId: number): Promise<Referral[]>;
+    getReferralByReferred(clientId: number): Promise<Referral | null>;
+    createReferral(data: Omit<Referral, 'id' | 'createdAt' | 'updatedAt'>): Promise<Referral>;
+    updateReferral(id: number, data: Partial<Referral>): Promise<Referral>;
+    getClientByReferralCode(salonId: number, code: string): Promise<Client | null>;
 
     // ============================================
     // AUDIT & HISTORY

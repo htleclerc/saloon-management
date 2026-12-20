@@ -24,6 +24,10 @@ import { TipsService, tipsService } from './TipsService';
 import { PromoCodeService, promoCodeService } from './PromoCodeService';
 import { invoiceService } from './InvoiceService';
 import { PayrollService, payrollService, type PayrollSummary } from './PayrollService';
+import { ReferralService, referralService } from './ReferralService';
+import { WaitlistService, waitlistService } from './WaitlistService';
+import { ScheduleService, scheduleService } from './ScheduleService';
+import { TimeOffService, timeOffService } from './TimeOffService';
 
 // Export everything
 export {
@@ -43,7 +47,11 @@ export {
     PromoCodeService, promoCodeService,
     invoiceService,
     PayrollService, payrollService,
-    PayrollSummary
+    PayrollSummary,
+    ReferralService, referralService,
+    WaitlistService, waitlistService,
+    ScheduleService, scheduleService,
+    TimeOffService, timeOffService
 };
 
 // Export all service instances as a namespace for easy access
@@ -51,6 +59,9 @@ export const Services = {
     worker: workerService,
     client: clientService,
     booking: bookingService,
+    waitlist: waitlistService,
+    schedule: scheduleService,
+    timeOff: timeOffService,
     income: incomeService,
     expense: expenseService,
     salon: salonService,
@@ -62,5 +73,6 @@ export const Services = {
     tips: tipsService,
     promo: promoCodeService,
     invoice: invoiceService,
-    payroll: payrollService
+    payroll: payrollService,
+    referral: referralService
 };

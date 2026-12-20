@@ -31,11 +31,15 @@ import {
     Heart,
     Compass,
     CalendarCheck,
+    CalendarDays,
     Sliders,
     CreditCard,
     BarChart3,
     MessageCircle,
 } from "lucide-react";
+
+/** Money pages hidden from managers when the salon disables their finance access */
+const FINANCE_PATHS = ['/income', '/expenses', '/reports'];
 
 const menuItems = [
     { nameKey: "nav.dashboard", icon: LayoutDashboard, path: "/" },
@@ -50,6 +54,7 @@ const menuItems = [
     { nameKey: "nav.approvals", icon: CheckSquare, path: "/approvals", roles: ['manager', 'super_admin'] },
     { nameKey: "nav.services", icon: Scissors, path: "/services", roles: ['manager', 'super_admin', 'worker'] },
     { nameKey: "nav.myPayroll", icon: DollarSign, path: "/team/my-payroll", roles: ['worker'], strictRoles: true },
+    { nameKey: "nav.mySchedule", icon: CalendarDays, path: "/team/my-schedule", roles: ['worker'], strictRoles: true },
     { nameKey: "nav.reports", icon: FileText, path: "/reports", roles: ['manager', 'super_admin'] },
     { nameKey: "nav.configuration", icon: Sliders, path: "/configuration", roles: ['manager', 'super_admin'] },
     { nameKey: "nav.favorites", icon: Heart, path: "/salons/favorites", roles: ['client'], strictRoles: true },
@@ -70,6 +75,7 @@ const superAdminMenuItems = [
 ];
 
 import { useAuth } from "@/context/AuthProvider";
+import { salonService } from "@/lib/services/SalonService";
 
 
 export default function Sidebar() {
@@ -98,7 +104,24 @@ export default function Sidebar() {
     // - Super admin on other routes (viewing salon): SHOW REGULAR MENU
     // - Regular users: SHOW REGULAR MENU
     const isSuperAdminRoute = pathname.startsWith('/superadmin');
-    const activeMenuItems = (isSuperAdmin && isSuperAdminRoute) ? superAdminMenuItems : menuItems;
+
+    // Managers may be restricted from the money pages by the salon owner (salon setting)
+    const { user: sidebarUser, activeSalonId: sidebarSalonId } = useAuth();
+    const [managersCanViewFinances, setManagersCanViewFinances] = useState(true);
+    useEffect(() => {
+        if (!sidebarSalonId || sidebarUser?.role !== 'manager') return;
+        let cancelled = false;
+        salonService.getSettings(Number(sidebarSalonId))
+            .then(settings => { if (!cancelled) setManagersCanViewFinances(settings?.managersCanViewFinances !== false); })
+            .catch(() => { /* keep default (visible) */ });
+        return () => { cancelled = true; };
+    }, [sidebarSalonId, sidebarUser?.role]);
+    const hideFinance = sidebarUser?.role === 'manager' && !managersCanViewFinances;
+
+    const baseMenuItems = (isSuperAdmin && isSuperAdminRoute) ? superAdminMenuItems : menuItems;
+    const activeMenuItems = hideFinance
+        ? baseMenuItems.filter(item => !FINANCE_PATHS.includes(item.path))
+        : baseMenuItems;
 
     // Dynamic gradient style using CSS variables (respects custom override)
     const sidebarGradient = {
@@ -122,11 +145,11 @@ export default function Sidebar() {
     const navContent = (
         <div className={`p-4 ${isCollapsed && !isMobile ? "px-2" : ""}`}>
             {/* Header / Brand */}
-            <div className={`flex ${isCollapsed && !isMobile ? "flex-col items-center gap-2" : "items-center justify-between gap-3"} mb-6`}>
+            <div className={`flex ${isCollapsed && !isMobile ? "flex-col items-center gap-3" : "items-center justify-between gap-3"} mb-6`}>
                 <div className={`flex items-center gap-3 overflow-hidden ${isCollapsed && !isMobile ? "justify-center" : ""}`}>
-                    <div className="w-9 h-9 flex-shrink-0 bg-white/10 rounded-xl flex items-center justify-center overflow-hidden border border-white/10">
-                        {currentTenant?.logo ? (
-                            <img src={currentTenant.logo} alt={currentTenant.name} className="w-full h-full object-cover" />
+                    <div className={`${isCollapsed && !isMobile ? "w-10 h-10" : "w-9 h-9"} flex-shrink-0 bg-white/10 rounded-xl flex items-center justify-center overflow-hidden border border-white/10 transition-all`}>
+                        {currentTenant?.logo && !currentTenant.logo.includes('ui-avatars') ? (
+                            <img src={currentTenant.logo} alt={currentTenant.name} className="w-full h-full object-contain p-0.5" />
                         ) : (
                             <FlaskConical className="w-5 h-5 text-white" />
                         )}

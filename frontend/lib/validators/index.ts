@@ -25,6 +25,7 @@ export {
     SalonDetailsSchema,
     SalonCreateSchema,
     SalonUpdateSchema,
+    SalonBookingSettingsSchema,
     type SalonDetailsInput,
     type SalonCreateInput,
 } from './salon.schemas';
@@ -48,9 +49,12 @@ export {
 export {
     ServiceCreateSchema,
     ServiceUpdateSchema,
+    ServiceAddonCreateSchema,
+    ServiceAddonUpdateSchema,
     ProductCreateSchema,
     ProductUpdateSchema,
     type ServiceCreateInput,
+    type ServiceAddonCreateInput,
     type ProductCreateInput,
 } from './service.schemas';
 
@@ -60,6 +64,26 @@ export {
     BookingStatusSchema,
     type BookingCreateInput,
 } from './booking.schemas';
+
+export {
+    PublicBookingRequestSchema,
+    PublicAvailabilityQuerySchema,
+    type PublicBookingRequest,
+    PublicRescheduleRequestSchema,
+    PublicCancelRequestSchema,
+    PublicWaitlistRequestSchema,
+    ManageTokenSchema,
+    type PublicRescheduleRequest,
+    type PublicWaitlistRequest,
+} from './publicBooking.schemas';
+
+export {
+    WaitlistStatusSchema,
+    WaitlistEntryCreateSchema,
+    WaitlistEntryUpdateSchema,
+    type WaitlistEntryCreateInput,
+    type WaitlistEntryUpdateInput,
+} from './waitlist.schemas';
 
 export {
     IncomeCreateSchema,
@@ -88,3 +112,11 @@ export {
     type PaymentRecordInput,
     type PaymentStatusUpdateInput,
 } from './payroll.schemas';
+
+export {
+    TimeOffStatusSchema,
+    TimeOffCreateSchema,
+    TimeOffDecisionSchema,
+    type TimeOffCreateInput,
+    type TimeOffDecisionInput,
+} from './timeOff.schemas';
