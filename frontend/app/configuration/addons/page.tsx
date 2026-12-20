@@ -38,6 +38,15 @@ export default function AddonsConfigPage() {
     const [form, setForm] = useState<AddonFormState>(EMPTY_FORM);
     const [saving, setSaving] = useState(false);
 
+    useEffect(() => {
+        if (!isModalOpen) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setIsModalOpen(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isModalOpen]);
+
     const salonId = activeSalonId ? Number(activeSalonId) : 0;
 
     const loadAddons = useCallback(async () => {
@@ -165,19 +174,21 @@ export default function AddonsConfigPage() {
                         </div>
                         <div className="flex items-center gap-3 self-end sm:self-auto">
                             <button
+                                type="button"
                                 onClick={() => handleToggleActive(addon)}
                                 disabled={!canModify}
-                                className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${addon.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'} disabled:opacity-50`}
+                                aria-pressed={addon.isActive}
+                                className={`px-3 py-1 rounded-full text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2 ${addon.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'} disabled:opacity-50`}
                             >
                                 {addon.isActive ? t("common.active") : t("common.inactive")}
                             </button>
                             <ReadOnlyGuard>
-                                <button onClick={() => handleOpenModal(addon)} className="p-2 text-gray-400 hover:text-color-primary transition-colors" aria-label={t("common.edit")}>
+                                <button type="button" onClick={() => handleOpenModal(addon)} className="p-2 rounded-lg text-gray-400 hover:text-color-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2" aria-label={t("common.edit")}>
                                     <Pencil className="w-4 h-4" />
                                 </button>
                             </ReadOnlyGuard>
                             <ReadOnlyGuard>
-                                <button onClick={() => handleDelete(addon)} className="p-2 text-gray-400 hover:text-red-500 transition-colors" aria-label={t("common.delete")}>
+                                <button type="button" onClick={() => handleDelete(addon)} className="p-2 rounded-lg text-gray-400 hover:text-red-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2" aria-label={t("common.delete")}>
                                     <Trash2 className="w-4 h-4" />
                                 </button>
                             </ReadOnlyGuard>
@@ -201,28 +212,32 @@ export default function AddonsConfigPage() {
             </Card>
 
             {isModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-                    <Card className="w-full max-w-md p-6 space-y-4 animate-in zoom-in-95 duration-200">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setIsModalOpen(false)}>
+                    <div role="dialog" aria-modal="true" aria-labelledby="addon-modal-title" className="w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+                    <Card className="w-full p-6 space-y-4 animate-in zoom-in-95 duration-200">
                         <div className="flex justify-between items-center mb-2">
-                            <h2 className="text-xl font-bold">{editingId ? t("configuration.addons.editAddon") : t("configuration.addons.newAddon")}</h2>
-                            <button onClick={() => setIsModalOpen(false)} aria-label={t("common.close")}><X className="w-5 h-5 text-gray-400" /></button>
+                            <h2 id="addon-modal-title" className="text-xl font-bold">{editingId ? t("configuration.addons.editAddon") : t("configuration.addons.newAddon")}</h2>
+                            <button type="button" onClick={() => setIsModalOpen(false)} aria-label={t("common.close")} className="p-1 rounded-lg text-gray-400 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"><X className="w-5 h-5" /></button>
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.name")}</label>
+                            <label htmlFor="addon-name" className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.name")}</label>
                             <input
+                                id="addon-name"
                                 type="text"
                                 value={form.name}
                                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                                 disabled={!canModify}
+                                autoFocus
                                 className="w-full p-3 bg-gray-50 rounded-xl border-none focus:ring-2 focus:ring-primary font-bold disabled:opacity-50"
                                 placeholder={t("configuration.addons.namePlaceholder")}
                             />
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.description")}</label>
+                            <label htmlFor="addon-description" className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.description")}</label>
                             <textarea
+                                id="addon-description"
                                 value={form.description}
                                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                                 disabled={!canModify}
@@ -234,8 +249,9 @@ export default function AddonsConfigPage() {
 
                         <div className="grid grid-cols-2 gap-4">
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.extraPrice", { currency: symbol() })}</label>
+                                <label htmlFor="addon-extra-price" className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.extraPrice", { currency: symbol() })}</label>
                                 <input
+                                id="addon-extra-price"
                                     type="number"
                                     min={0}
                                     step="0.01"
@@ -246,8 +262,9 @@ export default function AddonsConfigPage() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.extraDuration")}</label>
+                                <label htmlFor="addon-extra-duration" className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.extraDuration")}</label>
                                 <input
+                                id="addon-extra-duration"
                                     type="number"
                                     min={0}
                                     step={5}
@@ -260,8 +277,9 @@ export default function AddonsConfigPage() {
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.displayOrder")}</label>
+                            <label htmlFor="addon-display-order" className="block text-sm font-medium text-gray-700 mb-1">{t("configuration.addons.displayOrder")}</label>
                             <input
+                                id="addon-display-order"
                                 type="number"
                                 min={0}
                                 value={form.displayOrder}
@@ -276,6 +294,7 @@ export default function AddonsConfigPage() {
                             <Button variant="primary" className="flex-1" onClick={handleSave} disabled={!canModify || saving}>{t("configuration.addons.save")}</Button>
                         </div>
                     </Card>
+                    </div>
                 </div>
             )}
         </div>

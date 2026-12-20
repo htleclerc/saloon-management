@@ -61,7 +61,7 @@ export default function PublicServiceCatalog<S extends CatalogItem>({ categories
                     type="button"
                     onClick={() => onToggle(service.id)}
                     aria-pressed={selected}
-                    className="w-full text-left p-4 flex items-start gap-3"
+                    className="w-full text-left p-4 flex items-start gap-3 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
                 >
                     <span className={`mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${selected ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-white' : 'border-gray-300'}`}>
                         {selected && <Check className="w-3.5 h-3.5" />}
@@ -86,7 +86,7 @@ export default function PublicServiceCatalog<S extends CatalogItem>({ categories
                         type="button"
                         onClick={() => toggleExpanded(service.id)}
                         aria-expanded={open}
-                        className={`${service.imageUrl ? 'ml-[8.75rem]' : 'ml-12'} mb-3 -mt-2 text-xs font-bold text-[var(--color-primary)] hover:underline`}
+                        className={`${service.imageUrl ? 'ml-[8.75rem]' : 'ml-12'} mb-3 -mt-2 text-xs font-bold text-[var(--color-primary)] hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]`}
                     >
                         {open ? t("publicBooking.readLess") : t("publicBooking.readMore")}
                     </button>
@@ -120,7 +120,7 @@ export default function PublicServiceCatalog<S extends CatalogItem>({ categories
                         data-testid="service-search"
                     />
                     {searching && (
-                        <button type="button" onClick={() => setQuery("")} aria-label={t("common.reset")} className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600">
+                        <button type="button" onClick={() => setQuery("")} aria-label={t("common.reset")} className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]">
                             <X className="w-4 h-4" />
                         </button>
                     )}
@@ -147,7 +147,7 @@ export default function PublicServiceCatalog<S extends CatalogItem>({ categories
                                     key={group.key}
                                     type="button"
                                     onClick={() => setActiveKey(group.key)}
-                                    className={`text-left rounded-2xl border-2 bg-white overflow-hidden transition-all hover:border-[var(--color-primary-light)] hover:shadow-md ${count > 0 ? 'border-[var(--color-primary)]' : 'border-gray-100'}`}
+                                    className={`text-left rounded-2xl border-2 bg-white overflow-hidden transition-all hover:border-[var(--color-primary-light)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] ${count > 0 ? 'border-[var(--color-primary)]' : 'border-gray-100'}`}
                                     data-testid={`category-${group.key}`}
                                 >
                                     <span className="relative block aspect-[4/3] bg-[var(--color-primary-light)]">
@@ -173,7 +173,7 @@ export default function PublicServiceCatalog<S extends CatalogItem>({ categories
                             );
                         })}
                     </div>
-                    <button type="button" onClick={() => setActiveKey('all')} className="text-sm font-bold text-[var(--color-primary)] hover:underline" data-testid="show-all-services">
+                    <button type="button" onClick={() => setActiveKey('all')} className="text-sm font-bold text-[var(--color-primary)] hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]" data-testid="show-all-services">
                         {t("publicBooking.showAll")}
                     </button>
                 </>
@@ -183,7 +183,7 @@ export default function PublicServiceCatalog<S extends CatalogItem>({ categories
             {!showGrid && !searching && (
                 <>
                     {browseByCategory && (
-                        <button type="button" onClick={() => setActiveKey(null)} className="text-sm font-bold text-[var(--color-primary)] hover:underline flex items-center gap-1" data-testid="back-to-categories">
+                        <button type="button" onClick={() => setActiveKey(null)} className="text-sm font-bold text-[var(--color-primary)] hover:underline flex items-center gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]" data-testid="back-to-categories">
                             <ChevronLeft className="w-4 h-4" /> {t("publicBooking.allCategories")}
                         </button>
                     )}
