@@ -377,7 +377,7 @@ export default function ServiceForm({ initialData, mode, onSubmit, onCancel, cat
                                                         id={`unavailable-start-${index}`}
                                                         type="date"
                                                         required
-                                                        className="w-full px-4 py-3 bg-white border-none rounded-xl focus:ring-2 focus:ring-primary font-medium text-gray-700"
+                                                        className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent font-medium text-gray-700"
                                                         value={row.startDate}
                                                         onChange={(e) => updatePeriod(index, { startDate: e.target.value })}
                                                     />
@@ -391,7 +391,7 @@ export default function ServiceForm({ initialData, mode, onSubmit, onCancel, cat
                                                         type="date"
                                                         required
                                                         min={row.startDate || undefined}
-                                                        className="w-full px-4 py-3 bg-white border-none rounded-xl focus:ring-2 focus:ring-primary font-medium text-gray-700"
+                                                        className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent font-medium text-gray-700"
                                                         value={row.endDate}
                                                         onChange={(e) => updatePeriod(index, { endDate: e.target.value })}
                                                     />
@@ -405,7 +405,7 @@ export default function ServiceForm({ initialData, mode, onSubmit, onCancel, cat
                                                         type="text"
                                                         maxLength={200}
                                                         placeholder={t("services.unavailability.reasonPlaceholder")}
-                                                        className="w-full px-4 py-3 bg-white border-none rounded-xl focus:ring-2 focus:ring-primary font-medium text-gray-700"
+                                                        className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent font-medium text-gray-700"
                                                         value={row.reason}
                                                         onChange={(e) => updatePeriod(index, { reason: e.target.value })}
                                                     />

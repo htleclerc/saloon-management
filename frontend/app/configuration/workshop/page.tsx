@@ -479,7 +479,7 @@ export default function WorkshopSettingsPage() {
                                 aria-labelledby="sms-reminders-label"
                                 onClick={() => { if (!handleReadOnlyClick()) setSendSmsReminders(v => !v); }}
                                 disabled={!canModify}
-                                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${sendSmsReminders ? 'bg-[var(--color-primary)]' : 'bg-gray-300'} disabled:opacity-50`}
+                                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2 ${sendSmsReminders ? 'bg-[var(--color-primary)]' : 'bg-gray-300'} disabled:opacity-50`}
                                 data-testid="sms-reminders-switch"
                             >
                                 <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${sendSmsReminders ? 'translate-x-6' : 'translate-x-1'}`} />
@@ -505,7 +505,7 @@ export default function WorkshopSettingsPage() {
                         aria-checked={managersCanViewFinances}
                         onClick={() => { if (!handleReadOnlyClick()) setManagersCanViewFinances(v => !v); }}
                         disabled={!canModify}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${managersCanViewFinances ? 'bg-[var(--color-primary)]' : 'bg-gray-300'} disabled:opacity-50`}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2 ${managersCanViewFinances ? 'bg-[var(--color-primary)]' : 'bg-gray-300'} disabled:opacity-50`}
                     >
                         <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${managersCanViewFinances ? 'translate-x-6' : 'translate-x-1'}`} />
                     </button>

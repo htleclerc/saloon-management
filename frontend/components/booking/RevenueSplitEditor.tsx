@@ -102,7 +102,7 @@ export default function RevenueSplitEditor({ team, storedShares, total, canEdit,
                     <button
                         type="button"
                         onClick={startEditing}
-                        className="flex items-center gap-1 text-xs font-bold text-[var(--color-primary)] hover:opacity-80 transition-opacity"
+                        className="flex items-center gap-1 text-xs font-bold text-[var(--color-primary)] hover:opacity-80 transition-opacity rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2"
                         data-testid="revenue-split-edit"
                     >
                         <Pencil className="w-3 h-3" /> {t("appointments.split.edit")}
@@ -191,7 +191,7 @@ export default function RevenueSplitEditor({ team, storedShares, total, canEdit,
                             disabled={busy}
                             aria-pressed={byHours}
                             onClick={() => setByHours(!byHours)}
-                            className={`px-3 py-1.5 text-sm font-semibold rounded-lg border-2 border-[var(--color-primary)] transition-all ${byHours ? 'bg-[var(--color-primary)] text-white' : 'text-[var(--color-primary)] hover:bg-[var(--color-primary-light)]'}`}
+                            className={`px-3 py-1.5 text-sm font-semibold rounded-lg border-2 border-[var(--color-primary)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2 ${byHours ? 'bg-[var(--color-primary)] text-white' : 'text-[var(--color-primary)] hover:bg-[var(--color-primary-light)]'}`}
                             data-testid="revenue-split-by-hours"
                         >
                             {t("appointments.split.byHours")}
