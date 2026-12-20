@@ -5,7 +5,7 @@ import Link from "next/link";
 import MainLayout from "@/components/layout/MainLayout";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
-import { Calendar, Clock, User, Plus, Search, Eye, Edit, Trash2, Check, AlertCircle, ChevronLeft, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown, Download, FileText, CheckSquare, Square, X, CreditCard, ListPlus } from "lucide-react";
+import { Calendar, Clock, User, Plus, Search, Eye, Edit, Trash2, Check, AlertCircle, ChevronLeft, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown, Download, FileText, CheckSquare, Square, X, CreditCard, ListPlus, Loader2 } from "lucide-react";
 import { requestDepositCheckout } from "@/lib/payment/depositClient";
 import { useDataMode } from "@/context/DataModeProvider";
 import { exportToCSV, exportToPDF, sortData, SortConfig, SortDirection, getNextSortDirection, ExportColumn } from "@/lib/export";
@@ -59,7 +59,7 @@ export default function AppointmentsPage() {
     const getDepositColor = (status: string) => {
         switch (status) {
             case 'paid': return 'bg-green-100 text-green-700';
-            case 'pending': return 'bg-amber-100 text-amber-700';
+            case 'pending': return 'bg-amber-100 text-amber-800';
             case 'failed': return 'bg-red-100 text-red-700';
             case 'refunded': return 'bg-gray-100 text-gray-600';
             default: return 'bg-gray-100 text-gray-500';
@@ -711,7 +711,7 @@ export default function AppointmentsPage() {
                                             {getBookingStatusLabel(apt.status, t)}
                                         </span>
                                         {apt.depositStatus !== 'none' && (
-                                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${getDepositColor(apt.depositStatus)}`}>
+                                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${getDepositColor(apt.depositStatus)}`}>
                                                 {t(`appointments.deposit.${apt.depositStatus}`)} · {formatCurrency(apt.depositAmount)}
                                             </span>
                                         )}
@@ -770,10 +770,11 @@ export default function AppointmentsPage() {
                                                     size="sm"
                                                     onClick={() => payDeposit(apt.id)}
                                                     disabled={payingDepositId === apt.id}
+                                                    aria-busy={payingDepositId === apt.id}
                                                     className="h-10 px-3 flex items-center justify-center gap-1 shadow-sm"
                                                     title={t("appointments.deposit.pay")}
                                                 >
-                                                    <CreditCard className="w-4 h-4" />
+                                                    {payingDepositId === apt.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
                                                     <span className="text-xs font-bold">{formatCurrency(apt.depositAmount)}</span>
                                                 </Button>
                                             )}
@@ -922,7 +923,7 @@ export default function AppointmentsPage() {
                                                     {getBookingStatusLabel(apt.status, t)}
                                                 </span>
                                                 {apt.depositStatus !== 'none' && (
-                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${getDepositColor(apt.depositStatus)}`} title={t("appointments.deposit.label")}>
+                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${getDepositColor(apt.depositStatus)}`} title={t("appointments.deposit.label")}>
                                                         {t(`appointments.deposit.${apt.depositStatus}`)} · {formatCurrency(apt.depositAmount)}
                                                     </span>
                                                 )}

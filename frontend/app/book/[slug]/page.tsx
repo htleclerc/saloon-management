@@ -347,7 +347,7 @@ export default function PublicBookingPage() {
                                                 type="button"
                                                 onClick={() => toggleService(service.id)}
                                                 aria-pressed={selected}
-                                                className={`w-full text-left p-4 rounded-2xl border-2 bg-white transition-all flex items-start gap-3 ${selected ? 'border-[var(--color-primary)] shadow-md' : 'border-gray-100 hover:border-[var(--color-primary-light)]'}`}
+                                                className={`w-full text-left p-4 rounded-2xl border-2 bg-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] flex items-start gap-3 ${selected ? 'border-[var(--color-primary)] shadow-md' : 'border-gray-100 hover:border-[var(--color-primary-light)]'}`}
                                             >
                                                 <span className={`mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${selected ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-white' : 'border-gray-300'}`}>
                                                     {selected && <Check className="w-3.5 h-3.5" />}
@@ -388,7 +388,7 @@ export default function PublicBookingPage() {
                                         type="button"
                                         onClick={() => toggleAddon(addon.id)}
                                         aria-pressed={selected}
-                                        className={`w-full text-left p-4 rounded-2xl border-2 bg-white transition-all flex items-start gap-3 ${selected ? 'border-[var(--color-primary)] shadow-md' : 'border-gray-100 hover:border-[var(--color-primary-light)]'}`}
+                                        className={`w-full text-left p-4 rounded-2xl border-2 bg-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] flex items-start gap-3 ${selected ? 'border-[var(--color-primary)] shadow-md' : 'border-gray-100 hover:border-[var(--color-primary-light)]'}`}
                                     >
                                         <span className={`mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${selected ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-white' : 'border-gray-300'}`}>
                                             {selected && <Check className="w-3.5 h-3.5" />}
