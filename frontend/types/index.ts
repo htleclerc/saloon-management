@@ -88,6 +88,8 @@ export interface SalonSettings {
     cancellationHours?: number;
     sendEmailConfirmations: boolean;
     sendSmsReminders: boolean;
+    /** Hours before the appointment at which the reminder is sent (default 24) */
+    reminderHoursBefore?: number;
     tipsEnabled: boolean;
     tipsDistributionRule: TipsDistributionRule;
     tipsCustomPercentage?: number;  // For CUSTOM_PERCENTAGE distribution rule (0-100)
@@ -435,6 +437,9 @@ export interface Booking {
     depositReference?: string;  // Payment provider reference (checkout session, intent...)
     termsAcceptedAt?: Date;     // When the client accepted the salon booking terms
     manageToken?: string;       // Secret token of the client self-service link
+    locale?: string;            // Language of the client when booking online (en, fr, es)
+    smsOptIn?: boolean;         // Client agreed to a reminder by text message
+    reminderSentAt?: Date;      // When the appointment reminder was sent
     cancelledAt?: Date;
     cancellationReason?: string;
     clientName?: string;   // Joined field

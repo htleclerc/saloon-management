@@ -17,9 +17,11 @@ interface ClientForm {
     phone: string;
     email: string;
     notes: string;
+    /** Agrees to a reminder by text message (asked only when the salon sends some) */
+    smsOptIn: boolean;
 }
 
-const EMPTY_CLIENT: ClientForm = { firstName: '', lastName: '', phone: '', email: '', notes: '' };
+const EMPTY_CLIENT: ClientForm = { firstName: '', lastName: '', phone: '', email: '', notes: '', smsOptIn: false };
 
 const todayIso = (): string => {
     const d = new Date();
@@ -213,6 +215,7 @@ export default function PublicBookingPage() {
                     client: { firstName: client.firstName, lastName: client.lastName, phone: client.phone, email: client.email || '' },
                     notes: client.notes || undefined,
                     locale: language,
+                    smsOptIn: payload.settings.smsReminders === true && client.smsOptIn,
                     termsAccepted: allTermsAccepted,
                 }),
             });
@@ -557,6 +560,20 @@ export default function PublicBookingPage() {
                                 <span className="text-xs font-black uppercase tracking-widest text-gray-400">{t('publicBooking.notes')}</span>
                                 <textarea value={client.notes} onChange={(e) => setClient({ ...client, notes: e.target.value })} rows={2} className="mt-1 w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-[var(--color-primary)] outline-none" />
                             </label>
+                            {settings.smsReminders && (
+                                <label className="flex items-start gap-3 sm:col-span-2 cursor-pointer" data-testid="sms-opt-in">
+                                    <input
+                                        type="checkbox"
+                                        checked={client.smsOptIn}
+                                        onChange={(e) => setClient({ ...client, smsOptIn: e.target.checked })}
+                                        className="mt-1 w-4 h-4 accent-[var(--color-primary)]"
+                                    />
+                                    <span className="text-sm text-gray-700">
+                                        {t('publicBooking.smsOptIn')}
+                                        <span className="block text-xs text-gray-500">{t('publicBooking.smsOptInHint')}</span>
+                                    </span>
+                                </label>
+                            )}
                         </div>
 
                         {/* Summary */}

@@ -94,6 +94,44 @@ test.describe('Public booking page', () => {
         expect(posted!.workerId).toBe(4);
         expect(posted!.time).toBe('09:30');
         expect(posted!.termsAccepted).toBe(true);
+        // The salon does not send text reminders: no consent asked, none recorded
+        expect(posted!.smsOptIn).toBe(false);
+        expect(posted!.locale).toBe('en');
+    });
+
+    test('a client can agree to a text reminder when the salon sends some', async ({ page }) => {
+        let posted: Record<string, unknown> | null = null;
+        await mockPublicApi(page, body => { posted = body; });
+        // Registered after the default mock: this salon sends text reminders and has no terms
+        await page.route('**/api/public/salons/adorable-braids', route => route.fulfill({
+            json: { ...salonPayload, settings: { ...salonPayload.settings, bookingTerms: [], depositType: 'none', depositValue: 0, smsReminders: true } },
+        }));
+
+        await page.goto('/book/adorable-braids');
+        await page.getByRole('button', { name: /Knotless - Large/ }).click();
+        await page.getByTestId('next-button').click();
+        await expect(page.getByTestId('step-extras')).toBeVisible();
+        await page.getByTestId('next-button').click();
+        await expect(page.getByTestId('step-stylist')).toBeVisible();
+        await page.getByTestId('next-button').click();
+        await page.getByRole('button', { name: '09:30', exact: true }).click();
+        await page.getByTestId('next-button').click();
+
+        // The consent is asked, unticked by default
+        await expect(page.getByTestId('step-details')).toBeVisible();
+        const optIn = page.getByTestId('sms-opt-in').getByRole('checkbox');
+        await expect(page.getByTestId('sms-opt-in')).toContainText('Text me a reminder');
+        await expect(optIn).not.toBeChecked();
+
+        await page.getByTestId('first-name').fill('Marie');
+        await page.getByTestId('last-name').fill('Dubois');
+        await page.getByTestId('phone').fill('+1 555 123 4567');
+        await optIn.check();
+        await page.getByTestId('next-button').click();
+
+        await expect(page.getByTestId('step-done')).toBeVisible();
+        expect(posted).not.toBeNull();
+        expect(posted!.smsOptIn).toBe(true);
     });
 
     test('a large catalog opens on categories, with photos, search and foldable descriptions', async ({ page }) => {

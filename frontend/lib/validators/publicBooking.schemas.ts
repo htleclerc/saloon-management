@@ -25,6 +25,10 @@ export const PublicBookingRequestSchema = z.object({
     }),
     notes: z.string().trim().max(1000).optional(),
     termsAccepted: z.boolean().default(false),
+    /** Language of the booking page: later e-mails and reminders are written in it */
+    locale: z.enum(['en', 'fr', 'es']).optional().catch(undefined),
+    /** The client agrees to a reminder by text message */
+    smsOptIn: z.boolean().default(false),
 });
 
 export type PublicBookingRequest = z.infer<typeof PublicBookingRequestSchema>;

@@ -48,6 +48,8 @@ export default function WorkshopSettingsPage() {
     const [newTerm, setNewTerm] = useState("");
     const [managersCanViewFinances, setManagersCanViewFinances] = useState(true);
     const [cancellationHours, setCancellationHours] = useState("24");
+    const [reminderHoursBefore, setReminderHoursBefore] = useState(24);
+    const [sendSmsReminders, setSendSmsReminders] = useState(false);
     const [salonSlug, setSalonSlug] = useState("");
     const [linkCopied, setLinkCopied] = useState(false);
     const publicBookingUrl = salonSlug && typeof window !== 'undefined' ? `${window.location.origin}/book/${salonSlug}` : "";
@@ -153,6 +155,8 @@ export default function WorkshopSettingsPage() {
                 setBookingTerms(salonSettings.bookingTerms || []);
                 setManagersCanViewFinances(salonSettings.managersCanViewFinances !== false);
                 setCancellationHours(String(salonSettings.cancellationHours ?? 24));
+                setReminderHoursBefore(salonSettings.reminderHoursBefore ?? 24);
+                setSendSmsReminders(salonSettings.sendSmsReminders === true);
             }
         } catch (error) {
             console.error("Failed to load settings:", error);
@@ -188,6 +192,8 @@ export default function WorkshopSettingsPage() {
                     bookingTerms: bookingTerms.map(term => term.trim()).filter(Boolean),
                     managersCanViewFinances,
                     cancellationHours: Math.max(0, Math.round(Number(cancellationHours) || 0)),
+                    reminderHoursBefore,
+                    sendSmsReminders,
                 });
             } catch (settingsError) {
                 console.warn("Could not save salon settings:", settingsError);
@@ -437,6 +443,51 @@ export default function WorkshopSettingsPage() {
                         >
                             <Plus className="w-4 h-4" />
                         </Button>
+                    </div>
+                </div>
+            </Card>
+
+            {/* Appointment reminders */}
+            <Card>
+                <h3 className="font-semibold text-gray-900 text-lg mb-1">{t("configuration.workshop.reminders.title")}</h3>
+                <p className="text-xs text-gray-500 mb-4">{t("configuration.workshop.reminders.subtitle")}</p>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="reminder-hours">{t("configuration.workshop.reminders.delay")}</label>
+                        <select
+                            id="reminder-hours"
+                            value={String(reminderHoursBefore)}
+                            onChange={(e) => setReminderHoursBefore(Number(e.target.value))}
+                            disabled={!canModify}
+                            className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary text-sm disabled:opacity-50 bg-white"
+                            data-testid="reminder-hours"
+                        >
+                            {Array.from(new Set([2, 4, 12, 24, 48, 72, reminderHoursBefore])).sort((a, b) => a - b).map(hours => (
+                                <option key={hours} value={String(hours)}>{t("configuration.workshop.reminders.hoursBefore", { hours })}</option>
+                            ))}
+                        </select>
+                        <p className="text-xs text-gray-500 mt-1">{t("configuration.workshop.reminders.delayHint")}</p>
+                    </div>
+                    <div>
+                        <div className="flex items-center justify-between gap-4">
+                            <span className="block text-sm font-medium text-gray-700" id="sms-reminders-label">{t("configuration.workshop.reminders.sms")}</span>
+                            <button
+                                type="button"
+                                role="switch"
+                                aria-checked={sendSmsReminders}
+                                aria-labelledby="sms-reminders-label"
+                                onClick={() => { if (!handleReadOnlyClick()) setSendSmsReminders(v => !v); }}
+                                disabled={!canModify}
+                                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${sendSmsReminders ? 'bg-[var(--color-primary)]' : 'bg-gray-300'} disabled:opacity-50`}
+                                data-testid="sms-reminders-switch"
+                            >
+                                <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${sendSmsReminders ? 'translate-x-6' : 'translate-x-1'}`} />
+                            </button>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-2">
+                            {sendSmsReminders ? t("configuration.workshop.reminders.smsOn") : t("configuration.workshop.reminders.smsOff")}
+                        </p>
                     </div>
                 </div>
             </Card>

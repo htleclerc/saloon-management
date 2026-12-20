@@ -43,6 +43,8 @@ export interface PublicSalonSettings {
     openingHours: OpeningHours[];
     /** Minimum notice (hours) for a client to cancel or reschedule online */
     cancellationHours: number;
+    /** The salon sends reminders by text message: the booking page asks for the client's consent */
+    smsReminders: boolean;
 }
 
 export interface PublicService {
@@ -165,7 +167,8 @@ export async function getPublicSalon(admin: Admin, slug: string, now: Date = new
     const [{ data: settings }, { data: categories }, { data: services }, { data: addons }, { data: links }, { data: workers }] = await Promise.all([
         admin.from('salon_settings').select('*').eq('salon_id', salon.id).maybeSingle(),
         admin.from('service_categories').select('id, name, display_order').eq('salon_id', salon.id).eq('is_active', true).order('display_order'),
-        admin.from('services').select('id, category_id, name, description, image_url, price, duration, unavailable_periods').eq('salon_id', salon.id).eq('is_active', true).order('name'),
+        // '*' on purpose: a column added by a migration not applied yet must not break the public page
+        admin.from('services').select('*').eq('salon_id', salon.id).eq('is_active', true).order('name'),
         admin.from('service_addons').select('id, name, description, extra_price, extra_duration, display_order').eq('salon_id', salon.id).eq('is_active', true).order('display_order'),
         admin.from('service_addon_links').select('service_id, addon_id'),
         admin.from('workers').select('id, name, avatar_url, specialties').eq('salon_id', salon.id).eq('status', 'Active').eq('is_active', true).order('name'),
@@ -203,9 +206,10 @@ export async function getPublicSalon(admin: Admin, slug: string, now: Date = new
             bookingTerms: Array.isArray(settings?.booking_terms) ? settings.booking_terms : [],
             openingHours: Array.isArray(settings?.opening_hours) ? settings.opening_hours : [],
             cancellationHours: settings?.cancellation_hours === null || settings?.cancellation_hours === undefined ? 24 : num(settings.cancellation_hours, 24),
+            smsReminders: settings?.send_sms_reminders === true,
         },
         categories: (categories || []).map((c: { id: number; name: string; display_order: number | null }) => ({ id: c.id, name: c.name, displayOrder: c.display_order ?? 0 })),
-        services: (services || []).map((s: { id: number; category_id: number | null; name: string; description: string | null; image_url: string | null; price: unknown; duration: unknown; unavailable_periods?: unknown }) => ({
+        services: (services || []).map((s: { id: number; category_id: number | null; name: string; description: string | null; image_url?: string | null; price: unknown; duration: unknown; unavailable_periods?: unknown }) => ({
             id: s.id,
             categoryId: s.category_id ?? undefined,
             name: s.name,
@@ -409,6 +413,14 @@ export async function createPublicBooking(
         .single();
 
     if (error || !booking) throw new PublicBookingError(`Could not create booking: ${error?.message || 'unknown error'}`, 500);
+
+    // Language and SMS consent feed the reminders. Written apart from the booking itself:
+    // a reminder detail must never make a booking fail.
+    const { error: reminderError } = await admin
+        .from('bookings')
+        .update({ locale: input.locale ?? null, sms_opt_in: payload.settings.smsReminders && input.smsOptIn === true })
+        .eq('id', booking.id);
+    if (reminderError) console.warn(`Reminder preferences not saved for booking ${booking.id}: ${reminderError.message}`);
 
     const junctions: PromiseLike<unknown>[] = [
         admin.from('booking_services').insert(validServices.map(s => ({ booking_id: booking.id, service_id: s.id }))),

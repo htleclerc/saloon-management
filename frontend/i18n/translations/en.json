@@ -1866,6 +1866,16 @@
         "copied": "Link copied",
         "open": "Open the page",
         "qrHint": "Scan to open the booking page"
+      },
+      "reminders": {
+        "title": "Appointment reminders",
+        "subtitle": "Clients receive a reminder with the appointment details, your booking terms and their link to move or cancel.",
+        "delay": "Send the reminder",
+        "hoursBefore": "{{hours}} hours before",
+        "delayHint": "Sent once per appointment, by e-mail when the client gave an address.",
+        "sms": "Also remind by text message",
+        "smsOn": "Clients are asked on the booking page whether they want a text reminder. Only those who agree receive one.",
+        "smsOff": "Reminders are sent by e-mail only."
       }
     },
     "tips": {
@@ -2683,7 +2693,9 @@
     "serviceClosedDay": "{{service}} is not available on {{date}}.",
     "serviceClosedNext": "See availability from {{date}}",
     "servicePaused": "Not available from {{from}} to {{to}}",
-    "servicePausedDay": "Not available on {{date}}"
+    "servicePausedDay": "Not available on {{date}}",
+    "smsOptIn": "Text me a reminder before my appointment",
+    "smsOptInHint": "One text message at the number above. Standard message rates may apply."
   },
   "waitlist": {
     "title": "Waitlist",

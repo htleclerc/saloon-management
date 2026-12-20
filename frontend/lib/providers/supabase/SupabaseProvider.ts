@@ -987,6 +987,7 @@ export class SupabaseProvider implements IDataProvider {
             bookingTerms: Array.isArray(db.booking_terms) ? db.booking_terms : [],
             managersCanViewFinances: db.managers_can_view_finances !== false,
             cancellationHours: db.cancellation_hours === null || db.cancellation_hours === undefined ? 24 : Number(db.cancellation_hours),
+            reminderHoursBefore: db.reminder_hours_before === null || db.reminder_hours_before === undefined ? 24 : Number(db.reminder_hours_before),
             createdAt: new Date(db.created_at),
             updatedAt: new Date(db.updated_at)
         };
@@ -1013,6 +1014,7 @@ export class SupabaseProvider implements IDataProvider {
         if (settings.bookingTerms !== undefined) db.booking_terms = settings.bookingTerms;
         if (settings.managersCanViewFinances !== undefined) db.managers_can_view_finances = settings.managersCanViewFinances;
         if (settings.cancellationHours !== undefined) db.cancellation_hours = settings.cancellationHours;
+        if (settings.reminderHoursBefore !== undefined) db.reminder_hours_before = settings.reminderHoursBefore;
         return db;
     }
 
@@ -1466,7 +1468,7 @@ export class SupabaseProvider implements IDataProvider {
             *,
             client:clients(name),
             booking_services(service_id),
-            booking_workers(worker_id, is_primary, share_pct),
+            booking_workers(*),
             booking_addons(addon_id, name, price_snapshot, duration_snapshot)
         `, { count: 'exact' })
             .eq('salon_id', salonId);
@@ -1525,7 +1527,7 @@ export class SupabaseProvider implements IDataProvider {
             *,
             client:clients(name),
             booking_services(service_id),
-            booking_workers(worker_id, is_primary, share_pct),
+            booking_workers(*),
             booking_addons(addon_id, name, price_snapshot, duration_snapshot)
         `)
             .eq('id', id)
@@ -2270,6 +2272,9 @@ export class SupabaseProvider implements IDataProvider {
             depositStatus: db.deposit_status || 'none',
             depositReference: db.deposit_reference || undefined,
             termsAcceptedAt: db.terms_accepted_at ? new Date(db.terms_accepted_at) : undefined,
+            locale: db.locale || undefined,
+            smsOptIn: db.sms_opt_in === true,
+            reminderSentAt: db.reminder_sent_at ? new Date(db.reminder_sent_at) : undefined,
             // These come from joined queries
             serviceIds: db.booking_services?.map((bs: any) => bs.service_id) || [],
             workerIds: db.booking_workers?.map((bw: BookingWorkerRow) => bw.worker_id) || [],

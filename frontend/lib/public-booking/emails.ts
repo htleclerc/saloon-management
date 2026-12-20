@@ -54,13 +54,16 @@ function salonParams(payload: PublicSalonPayload): Params {
     };
 }
 
-async function send(ctx: SalonMailContext, to: { email: string; name?: string }, templateId: EmailTemplateId, params: Params, locale: EmailLocale, salonName: string): Promise<void> {
-    if (!ctx.enabled) return;
+/** Returns true when the e-mail was handed to the provider */
+async function send(ctx: SalonMailContext, to: { email: string; name?: string }, templateId: EmailTemplateId, params: Params, locale: EmailLocale, salonName: string): Promise<boolean> {
+    if (!ctx.enabled) return false;
     try {
         const service = new EmailService(ctx.config);
-        await service.send({ to: [to], templateId, params, locale, senderName: salonName, salonEmailConfig: ctx.config });
+        const result = await service.send({ to: [to], templateId, params, locale, senderName: salonName, salonEmailConfig: ctx.config });
+        return result.success;
     } catch (error) {
         console.warn(`[publicBooking] e-mail ${templateId} not sent:`, error instanceof Error ? error.message : error);
+        return false;
     }
 }
 
@@ -94,7 +97,7 @@ export async function sendBookingCreatedEmails(input: BookingMailInput): Promise
         notes: input.notes || '',
     };
 
-    const jobs: Promise<void>[] = [];
+    const jobs: Promise<boolean>[] = [];
     if (client.email) {
         jobs.push(send(ctx, { email: client.email, name: `${client.firstName} ${client.lastName}`.trim() }, 'booking-received', {
             ...common,
@@ -137,6 +140,30 @@ export async function sendBookingConfirmedEmail(input: {
     }, input.locale, payload.salon.name);
 }
 
+/** Reminder before the appointment (scheduled job). Returns true when the e-mail was sent. */
+export async function sendBookingReminderEmail(input: {
+    payload: PublicSalonPayload; ctx: SalonMailContext; locale: EmailLocale; booking: PublicManagedBooking; clientEmail: string; manageUrl: string;
+}): Promise<boolean> {
+    const { payload, booking } = input;
+    const currency = payload.salon.currency;
+    return send(input.ctx, { email: input.clientEmail, name: booking.clientFirstName }, 'booking-reminder', {
+        ...salonParams(payload),
+        clientFirstName: booking.clientFirstName,
+        date: booking.date,
+        time: booking.time,
+        services: describeServices(booking.serviceNames, booking.addonNames),
+        stylist: booking.workerName || '',
+        duration: formatDurationMinutes(booking.duration),
+        total: formatMoney(booking.totalPrice, currency, input.locale),
+        depositAmount: booking.depositAmount > 0 ? formatMoney(booking.depositAmount, currency, input.locale) : '',
+        depositState: booking.depositAmount > 0 && booking.depositStatus === 'paid' ? 'Paid' : booking.depositAmount > 0 ? 'Due' : '',
+        // The salon's own rules, one per line (wash, late policy...)
+        terms: (payload.settings.bookingTerms || []).join('\n'),
+        manageUrl: input.manageUrl,
+        policyHours: payload.settings.cancellationHours,
+    }, input.locale, payload.salon.name);
+}
+
 /** Client cancelled from the public link */
 export async function sendBookingCancelledEmail(input: {
     payload: PublicSalonPayload; ctx: SalonMailContext; locale: EmailLocale; booking: PublicManagedBooking; clientEmail?: string; depositOutcome: DepositOutcome; dashboardUrl: string;
@@ -154,7 +181,7 @@ export async function sendBookingCancelledEmail(input: {
         depositAmount: depositState ? formatMoney(booking.depositAmount, currency, input.locale) : '',
         depositState,
     };
-    const jobs: Promise<void>[] = [];
+    const jobs: Promise<boolean>[] = [];
     if (input.clientEmail) {
         jobs.push(send(input.ctx, { email: input.clientEmail, name: booking.clientFirstName }, 'booking-cancelled', { ...common, clientFirstName: booking.clientFirstName }, input.locale, payload.salon.name));
     }
@@ -182,7 +209,7 @@ export async function sendBookingRescheduledEmail(input: {
         total: formatMoney(booking.totalPrice, currency, input.locale),
         notes: `${input.previous.date} ${input.previous.time} → ${booking.date} ${booking.time}`,
     };
-    const jobs: Promise<void>[] = [];
+    const jobs: Promise<boolean>[] = [];
     if (input.clientEmail) {
         jobs.push(send(input.ctx, { email: input.clientEmail, name: booking.clientFirstName }, 'booking-rescheduled', {
             ...common, clientFirstName: booking.clientFirstName, manageUrl: input.manageUrl, policyHours: payload.settings.cancellationHours,
@@ -211,7 +238,7 @@ export async function sendWaitlistEmails(input: {
         total: formatMoney(result.totalPrice, currency, input.locale),
         notes: input.notes || '',
     };
-    const jobs: Promise<void>[] = [];
+    const jobs: Promise<boolean>[] = [];
     if (client.email) {
         jobs.push(send(input.ctx, { email: client.email, name: `${client.firstName} ${client.lastName}`.trim() }, 'waitlist-received', { ...common, clientFirstName: client.firstName }, input.locale, payload.salon.name));
     }

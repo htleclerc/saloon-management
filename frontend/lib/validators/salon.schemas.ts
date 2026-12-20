@@ -52,6 +52,7 @@ export const SalonBookingSettingsSchema = z.object({
     depositValue: z.number().min(0, 'Deposit value must be zero or positive').optional(),
     bookingTerms: z.array(z.string().trim().min(1, 'A booking term cannot be empty').max(500)).max(20).optional(),
     cancellationHours: z.number().int().min(0, 'Cancellation notice cannot be negative').max(24 * 30, 'Cancellation notice cannot exceed 30 days').optional(),
+    reminderHoursBefore: z.number().int().min(1, 'The reminder must be sent at least 1 hour before').max(168, 'The reminder cannot be sent more than 7 days before').optional(),
 }).refine(
     (s) => s.depositType !== 'percent' || s.depositValue === undefined || s.depositValue <= 100,
     { message: 'A percentage deposit cannot exceed 100', path: ['depositValue'] }

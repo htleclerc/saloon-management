@@ -102,6 +102,7 @@ CREATE TABLE salon_settings (
     booking_terms JSONB NOT NULL DEFAULT '[]'::jsonb,
     managers_can_view_finances BOOLEAN NOT NULL DEFAULT TRUE, -- migrations/20261019_booking_team.sql
     cancellation_hours INTEGER NOT NULL DEFAULT 24 CHECK (cancellation_hours >= 0), -- migrations/20261020_public_booking_manage_waitlist.sql
+    reminder_hours_before INTEGER NOT NULL DEFAULT 24 CHECK (reminder_hours_before BETWEEN 1 AND 168), -- migrations/20261223_booking_reminders.sql
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -268,6 +269,10 @@ CREATE TABLE bookings (
     manage_token UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     cancelled_at TIMESTAMPTZ,
     cancellation_reason TEXT,
+    -- Reminders (migrations/20261223_booking_reminders.sql)
+    locale VARCHAR(5),
+    sms_opt_in BOOLEAN NOT NULL DEFAULT FALSE,
+    reminder_sent_at TIMESTAMPTZ,
     created_by VARCHAR(100),
     updated_by VARCHAR(100),
     is_active BOOLEAN DEFAULT TRUE,

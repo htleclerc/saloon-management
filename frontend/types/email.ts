@@ -12,6 +12,7 @@ export type EmailTemplateId =
     | "booking-confirmed"
     | "booking-cancelled"
     | "booking-rescheduled"
+    | "booking-reminder"
     | "booking-new-salon"
     | "waitlist-received"
     | "test";
@@ -63,6 +64,7 @@ export const EmailSendRequestSchema = z.object({
         "booking-confirmed",
         "booking-cancelled",
         "booking-rescheduled",
+        "booking-reminder",
         "booking-new-salon",
         "waitlist-received",
         "test",

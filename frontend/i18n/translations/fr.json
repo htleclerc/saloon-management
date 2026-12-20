@@ -2424,6 +2424,16 @@
         "copied": "Lien copié",
         "open": "Ouvrir la page",
         "qrHint": "Scannez pour ouvrir la page de réservation"
+      },
+      "reminders": {
+        "title": "Rappels de rendez-vous",
+        "subtitle": "Les clientes reçoivent un rappel avec le détail du rendez-vous, vos conditions de réservation et leur lien pour déplacer ou annuler.",
+        "delay": "Envoyer le rappel",
+        "hoursBefore": "{{hours}} heures avant",
+        "delayHint": "Envoyé une seule fois par rendez-vous, par e-mail quand la cliente a donné une adresse.",
+        "sms": "Rappeler aussi par SMS",
+        "smsOn": "La page de réservation demande à chaque cliente si elle souhaite un rappel par SMS. Seules celles qui acceptent en reçoivent un.",
+        "smsOff": "Les rappels partent uniquement par e-mail."
       }
     },
     "tips": {
@@ -2683,7 +2693,9 @@
     "serviceClosedDay": "{{service}} n'est pas disponible le {{date}}.",
     "serviceClosedNext": "Voir les disponibilités à partir du {{date}}",
     "servicePaused": "Non disponible du {{from}} au {{to}}",
-    "servicePausedDay": "Non disponible le {{date}}"
+    "servicePausedDay": "Non disponible le {{date}}",
+    "smsOptIn": "Recevoir un rappel par SMS avant mon rendez-vous",
+    "smsOptInHint": "Un seul SMS au numéro indiqué ci-dessus. Des frais d'opérateur peuvent s'appliquer."
   },
   "waitlist": {
     "title": "Liste d'attente",
