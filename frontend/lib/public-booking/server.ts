@@ -12,7 +12,8 @@ import type { BookingStatus, DepositStatus, DepositType, OpeningHours } from '@/
 import { calculateBookingTotals, calculateDeposit, buildAddonSnapshots } from '@/lib/domain/rules/pricingRules';
 import { computeAvailability, pickLeastBusyWorker, toMinutes, toTimeString, type AvailabilityBooking, type AvailabilitySlot, type WorkerDayWindow } from '@/lib/domain/rules/availabilityRules';
 import { workerHoursOn } from '@/lib/domain/rules/scheduleRules';
-import type { WeeklySchedule, WorkerTimeOff } from '@/types';
+import type { ServiceUnavailability, WeeklySchedule, WorkerTimeOff } from '@/types';
+import { addDaysIso, currentAndUpcomingPeriods, findUnavailableServices, nextBookableDate } from '@/lib/domain/rules/serviceAvailabilityRules';
 import type { PublicBookingRequest, PublicRescheduleRequest, PublicWaitlistRequest } from '@/lib/validators/publicBooking.schemas';
 import { decideSelfService, depositOutcomeOnCancel, statusAfterClientReschedule, type DepositOutcome, type SelfServiceDenial } from '@/lib/domain/rules/publicBookingRules';
 
@@ -42,6 +43,8 @@ export interface PublicSalonSettings {
     openingHours: OpeningHours[];
     /** Minimum notice (hours) for a client to cancel or reschedule online */
     cancellationHours: number;
+    /** The salon sends reminders by text message: the booking page asks for the client's consent */
+    smsReminders: boolean;
 }
 
 export interface PublicService {
@@ -49,9 +52,23 @@ export interface PublicService {
     categoryId?: number;
     name: string;
     description?: string;
+    /** Cover photo shown in the catalog */
+    imageUrl?: string;
     price: number;
     duration: number;
     addonIds: number[];
+    /** Current and upcoming periods when the service cannot be booked (no reason exposed) */
+    unavailablePeriods: Pick<ServiceUnavailability, 'startDate' | 'endDate'>[];
+}
+
+/** A selected service is closed on the requested date */
+export interface PublicServiceClosure {
+    serviceId: number;
+    serviceName: string;
+    startDate: string;
+    endDate: string;
+    /** First date on which every selected service can be booked again */
+    nextDate: string;
 }
 
 export interface PublicCategory { id: number; name: string; displayOrder: number }
@@ -107,11 +124,38 @@ const num = (v: unknown, fallback = 0): number => {
     return Number.isFinite(n) ? n : fallback;
 };
 
+const isoDay = (d: Date): string => `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')}`;
+
+/**
+ * Closure hit by a selection of services on a date, if any: the first closed service
+ * and the first date on which the whole selection is bookable again.
+ */
+export function findServiceClosure(payload: PublicSalonPayload, serviceIds: number[], date: string): PublicServiceClosure | undefined {
+    const selected = payload.services.filter(s => serviceIds.includes(s.id));
+    const blocked = findUnavailableServices(selected, date);
+    if (blocked.length === 0) return undefined;
+
+    let nextDate = date;
+    for (let guard = 0; guard < 50; guard++) {
+        const stillBlocked = findUnavailableServices(selected, nextDate);
+        if (stillBlocked.length === 0) break;
+        nextDate = stillBlocked
+            .map(b => nextBookableDate(selected.find(s => s.id === b.serviceId)?.unavailablePeriods, nextDate))
+            .reduce((latest, d) => (d > latest ? d : latest), nextDate);
+    }
+
+    const first = blocked[0];
+    return { serviceId: first.serviceId, serviceName: first.serviceName, startDate: first.period.startDate, endDate: first.period.endDate, nextDate };
+}
+
+const closureMessage = (closure: PublicServiceClosure): string =>
+    `"${closure.serviceName}" is not available from ${closure.startDate} to ${closure.endDate}. Please choose another date.`;
+
 // ============================================================
 // Catalog
 // ============================================================
 
-export async function getPublicSalon(admin: Admin, slug: string): Promise<PublicSalonPayload | null> {
+export async function getPublicSalon(admin: Admin, slug: string, now: Date = new Date()): Promise<PublicSalonPayload | null> {
     const { data: salon } = await admin
         .from('salons')
         .select('id, name, slug, address, city, phone, logo_url, currency, timezone, is_active')
@@ -123,7 +167,8 @@ export async function getPublicSalon(admin: Admin, slug: string): Promise<Public
     const [{ data: settings }, { data: categories }, { data: services }, { data: addons }, { data: links }, { data: workers }] = await Promise.all([
         admin.from('salon_settings').select('*').eq('salon_id', salon.id).maybeSingle(),
         admin.from('service_categories').select('id, name, display_order').eq('salon_id', salon.id).eq('is_active', true).order('display_order'),
-        admin.from('services').select('id, category_id, name, description, price, duration').eq('salon_id', salon.id).eq('is_active', true).order('name'),
+        // '*' on purpose: a column added by a migration not applied yet must not break the public page
+        admin.from('services').select('*').eq('salon_id', salon.id).eq('is_active', true).order('name'),
         admin.from('service_addons').select('id, name, description, extra_price, extra_duration, display_order').eq('salon_id', salon.id).eq('is_active', true).order('display_order'),
         admin.from('service_addon_links').select('service_id, addon_id'),
         admin.from('workers').select('id, name, avatar_url, specialties').eq('salon_id', salon.id).eq('status', 'Active').eq('is_active', true).order('name'),
@@ -136,6 +181,9 @@ export async function getPublicSalon(admin: Admin, slug: string): Promise<Public
         if (!serviceIds.has(link.service_id) || !activeAddonIds.has(link.addon_id)) continue;
         linksByService.set(link.service_id, [...(linksByService.get(link.service_id) || []), link.addon_id]);
     }
+
+    // Keep closures still running yesterday: the server day can be ahead of the salon's
+    const since = addDaysIso(isoDay(now), -1);
 
     return {
         salon: {
@@ -158,16 +206,19 @@ export async function getPublicSalon(admin: Admin, slug: string): Promise<Public
             bookingTerms: Array.isArray(settings?.booking_terms) ? settings.booking_terms : [],
             openingHours: Array.isArray(settings?.opening_hours) ? settings.opening_hours : [],
             cancellationHours: settings?.cancellation_hours === null || settings?.cancellation_hours === undefined ? 24 : num(settings.cancellation_hours, 24),
+            smsReminders: settings?.send_sms_reminders === true,
         },
         categories: (categories || []).map((c: { id: number; name: string; display_order: number | null }) => ({ id: c.id, name: c.name, displayOrder: c.display_order ?? 0 })),
-        services: (services || []).map((s: { id: number; category_id: number | null; name: string; description: string | null; price: unknown; duration: unknown }) => ({
+        services: (services || []).map((s: { id: number; category_id: number | null; name: string; description: string | null; image_url?: string | null; price: unknown; duration: unknown; unavailable_periods?: unknown }) => ({
             id: s.id,
             categoryId: s.category_id ?? undefined,
             name: s.name,
             description: s.description || undefined,
+            imageUrl: s.image_url || undefined,
             price: num(s.price),
             duration: num(s.duration),
             addonIds: linksByService.get(s.id) || [],
+            unavailablePeriods: currentAndUpcomingPeriods(s.unavailable_periods as ServiceUnavailability[] | undefined, since).map(p => ({ startDate: p.startDate, endDate: p.endDate })),
         })),
         addons: (addons || []).map((a: { id: number; name: string; description: string | null; extra_price: unknown; extra_duration: unknown }) => ({
             id: a.id, name: a.name, description: a.description || undefined, extraPrice: num(a.extra_price), extraDuration: num(a.extra_duration),
@@ -307,6 +358,10 @@ export async function createPublicBooking(
     const maxDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + settings.bookingAdvanceDays);
     if (bookingDay > maxDay) throw new PublicBookingError(`Bookings are open up to ${settings.bookingAdvanceDays} days ahead`, 400);
 
+    // A service can be closed over a period (season, training...)
+    const closure = findServiceClosure(payload, input.serviceIds, input.date);
+    if (closure) throw new PublicBookingError(closureMessage(closure), 409);
+
     // Totals and deposit recomputed server side
     const totals = calculateBookingTotals(validServices, validAddons);
     const duration = totals.totalDuration > 0 ? totals.totalDuration : settings.bookingSlotDuration;
@@ -359,6 +414,14 @@ export async function createPublicBooking(
 
     if (error || !booking) throw new PublicBookingError(`Could not create booking: ${error?.message || 'unknown error'}`, 500);
 
+    // Language and SMS consent feed the reminders. Written apart from the booking itself:
+    // a reminder detail must never make a booking fail.
+    const { error: reminderError } = await admin
+        .from('bookings')
+        .update({ locale: input.locale ?? null, sms_opt_in: payload.settings.smsReminders && input.smsOptIn === true })
+        .eq('id', booking.id);
+    if (reminderError) console.warn(`Reminder preferences not saved for booking ${booking.id}: ${reminderError.message}`);
+
     const junctions: PromiseLike<unknown>[] = [
         admin.from('booking_services').insert(validServices.map(s => ({ booking_id: booking.id, service_id: s.id }))),
     ];
@@ -407,6 +470,7 @@ export interface PublicManagedBooking {
     endTime: string;
     duration: number;
     clientFirstName: string;
+    serviceIds: number[];
     serviceNames: string[];
     addonNames: string[];
     workerName?: string;
@@ -473,6 +537,7 @@ function toManagedBooking(payload: PublicSalonPayload, row: ManagedBookingRow, n
         endTime: String(row.end_time || '').slice(0, 5),
         duration: num(row.duration),
         clientFirstName: (client?.name || '').split(' ')[0] || '',
+        serviceIds,
         serviceNames: serviceIds.map(id => payload.services.find(s => s.id === id)?.name).filter((n): n is string => !!n),
         addonNames: (row.booking_addons || []).map(a => a.name),
         workerName: worker?.name,
@@ -556,6 +621,9 @@ export async function reschedulePublicBooking(
     const bookingDay = new Date(y, m - 1, d);
     const maxDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + settings.bookingAdvanceDays);
     if (bookingDay > maxDay) throw new PublicBookingError(`Bookings are open up to ${settings.bookingAdvanceDays} days ahead`, 400);
+
+    const closure = findServiceClosure(payload, (row.booking_services || []).map(bs => bs.service_id), input.date);
+    if (closure) throw new PublicBookingError(closureMessage(closure), 409);
 
     const duration = num(row.duration) || settings.bookingSlotDuration;
     const primary = (row.booking_workers || []).find(w => w.is_primary) || (row.booking_workers || [])[0];
@@ -643,6 +711,9 @@ export async function createPublicWaitlistEntry(
     const wanted = new Date(y, m - 1, d);
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     if (wanted < today) throw new PublicBookingError('The preferred date is in the past', 400);
+
+    const closure = findServiceClosure(payload, input.serviceIds, input.preferredDate);
+    if (closure) throw new PublicBookingError(closureMessage(closure), 400);
 
     const totals = calculateBookingTotals(validServices, validAddons);
     const clientId = await findOrCreateClient(admin, salon.id, input.client);

@@ -17,7 +17,7 @@ import {
     // Services
     ServiceCategory, Service, ServiceAddon, Product,
     // Bookings
-    Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingAddon,
+    Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingAddon, BookingWorkerShare,
     // Waitlist
     WaitlistEntry, WaitlistEntryCreateData,
     WorkerTimeOff, WorkerTimeOffCreateData, TimeOffFilters,
@@ -46,7 +46,7 @@ export type {
     Client, ClientStats, ClientAnalytics,
     DashboardAnalytics,
     ServiceCategory, Service, ServiceAddon, Product,
-    Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingAddon,
+    Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingAddon, BookingWorkerShare,
     Income, IncomeWithRelations, IncomeCreateData, IncomeWorkerShare, IncomeFilters,
     ExpenseCategory, Expense, ExpenseFilters,
     Review, ReviewFilters,
@@ -189,6 +189,8 @@ export interface IDataProvider {
     getBookingWorkers(bookingId: number): Promise<SalonWorker[]>;
     /** Replace the whole team of a booking; the primary stylist defaults to the first id */
     setBookingWorkers(bookingId: number, workerIds: number[], primaryWorkerId?: number): Promise<void>;
+    /** Store the revenue split of a shared booking; an empty list goes back to the default equal split */
+    setBookingWorkerShares(bookingId: number, shares: BookingWorkerShare[]): Promise<void>;
 
     // Booking-Service Junction
     addServiceToBooking(bookingId: number, serviceId: number): Promise<void>;

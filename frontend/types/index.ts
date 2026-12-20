@@ -88,6 +88,8 @@ export interface SalonSettings {
     cancellationHours?: number;
     sendEmailConfirmations: boolean;
     sendSmsReminders: boolean;
+    /** Hours before the appointment at which the reminder is sent (default 24) */
+    reminderHoursBefore?: number;
     tipsEnabled: boolean;
     tipsDistributionRule: TipsDistributionRule;
     tipsCustomPercentage?: number;  // For CUSTOM_PERCENTAGE distribution rule (0-100)
@@ -246,11 +248,22 @@ export interface Service {
     price: number;
     duration: number;  // minutes
     icon?: string;
+    /** Cover photo shown in the booking catalog */
+    imageUrl?: string;
+    /** Periods during which the service cannot be booked */
+    unavailablePeriods?: ServiceUnavailability[];
     isActive: boolean;
     createdAt: Date;
     updatedAt: Date;
     createdBy: string;
     updatedBy: string;
+}
+
+/** Period during which a service is closed to booking (season, training, supplies...) */
+export interface ServiceUnavailability {
+    startDate: string;  // YYYY-MM-DD, inclusive
+    endDate: string;    // YYYY-MM-DD, inclusive
+    reason?: string;    // Shown to the team, not to clients
 }
 
 /**
@@ -424,6 +437,9 @@ export interface Booking {
     depositReference?: string;  // Payment provider reference (checkout session, intent...)
     termsAcceptedAt?: Date;     // When the client accepted the salon booking terms
     manageToken?: string;       // Secret token of the client self-service link
+    locale?: string;            // Language of the client when booking online (en, fr, es)
+    smsOptIn?: boolean;         // Client agreed to a reminder by text message
+    reminderSentAt?: Date;      // When the appointment reminder was sent
     cancelledAt?: Date;
     cancellationReason?: string;
     clientName?: string;   // Joined field
@@ -432,6 +448,7 @@ export interface Booking {
     serviceIds?: number[]; // Junction field ids
     workerIds?: number[];  // Junction field ids
     primaryWorkerId?: number; // Stylist booked first; others are assistants added by the manager
+    workerShares?: BookingWorkerShare[]; // Revenue split set by the manager; absent = equal split
     addonIds?: number[];   // Selected add-on ids
     addons?: BookingAddon[]; // Add-on snapshots (name, price, duration at booking time)
     interactionHistory?: BookingInteraction[];  // Audit trail
@@ -441,6 +458,12 @@ export interface Booking {
     isActive: boolean;
     createdBy: string;
     updatedBy: string;
+}
+
+/** Share of a shared booking's revenue attributed to one stylist (percentages add up to 100) */
+export interface BookingWorkerShare {
+    workerId: number;
+    percentage: number;
 }
 
 // Supporting types for Booking

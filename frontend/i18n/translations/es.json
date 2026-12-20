@@ -916,7 +916,22 @@
       "updated": "Equipo actualizado",
       "busyHint": "No se puede añadir una estilista ya reservada en ese horario."
     },
-    "waitlist": "Lista de espera"
+    "waitlist": "Lista de espera",
+    "split": {
+      "title": "Reparto de ingresos",
+      "edit": "Cambiar el reparto",
+      "defaultHint": "Partes iguales por defecto. El reparto se reutiliza al registrar el ingreso.",
+      "customHint": "Reparto fijado por el gerente. Se reutiliza al registrar el ingreso.",
+      "equal": "Partes iguales",
+      "byHours": "Según las horas trabajadas",
+      "hoursHint": "Indica las horas trabajadas por cada estilista: los porcentajes se calculan solos.",
+      "hoursUnit": "h",
+      "hoursOf": "Horas trabajadas por {{name}}",
+      "shareOf": "Parte de {{name}} en porcentaje",
+      "total": "Total: {{total}} %",
+      "mustBe100": "las partes deben sumar 100 %",
+      "updated": "Reparto de ingresos guardado"
+    }
   },
   "booking": {
     "title": "Reservar Cita",
@@ -1193,7 +1208,30 @@
     "archiveSuccess": "Servicio archivado",
     "editingId": "Editando servicio",
     "advancedDesc": "Detalles completos, medios y extras",
-    "simpleDesc": "Solo nombre, precio y duración"
+    "simpleDesc": "Solo nombre, precio y duración",
+    "photo": {
+      "title": "Foto",
+      "subtitle": "Se muestra a las clientas en el catálogo de reservas. Una foto cuadrada u horizontal del estilo terminado queda mejor.",
+      "upload": "Subir una foto",
+      "change": "Cambiar la foto",
+      "uploading": "Subiendo...",
+      "remove": "Quitar",
+      "urlLabel": "O pegar el enlace de una imagen",
+      "invalidType": "Solo se aceptan fotos PNG, JPEG y WebP",
+      "tooLarge": "La foto debe pesar menos de 8 MB",
+      "uploadError": "No se pudo subir la foto. Inténtalo de nuevo o pega el enlace de una imagen."
+    },
+    "unavailability": {
+      "title": "Periodos de indisponibilidad",
+      "subtitle": "Pausa este servicio durante un periodo (temporada, formación, cabello agotado). Las clientas no pueden reservarlo en esas fechas; los demás servicios siguen abiertos.",
+      "empty": "Sin cierre previsto: el servicio se puede reservar todo el año.",
+      "from": "Del",
+      "to": "Al (incluido)",
+      "reason": "Motivo (solo equipo)",
+      "reasonPlaceholder": "p. ej. Semana de formación",
+      "add": "Añadir un periodo",
+      "remove": "Eliminar este periodo"
+    }
   },
   "expenses": {
     "title": "Gastos",
@@ -1803,6 +1841,16 @@
         "copied": "Enlace copiado",
         "open": "Abrir la página",
         "qrHint": "Escanea para abrir la página de reservas"
+      },
+      "reminders": {
+        "title": "Recordatorios de citas",
+        "subtitle": "Las clientas reciben un recordatorio con los detalles de la cita, tus condiciones de reserva y su enlace para moverla o cancelarla.",
+        "delay": "Enviar el recordatorio",
+        "hoursBefore": "{{hours}} horas antes",
+        "delayHint": "Se envía una sola vez por cita, por correo cuando la clienta dio una dirección.",
+        "sms": "Recordar también por SMS",
+        "smsOn": "La página de reserva pregunta a cada clienta si quiere un recordatorio por SMS. Solo lo reciben quienes aceptan.",
+        "smsOff": "Los recordatorios se envían solo por correo."
       }
     },
     "tips": {
@@ -2634,7 +2682,23 @@
       },
       "bookAgain": "Reservar una nueva cita",
       "callSalon": "Llamar al salón"
-    }
+    },
+    "chooseCategory": "Elige una categoría",
+    "allCategories": "Todas las categorías",
+    "showAll": "Ver todos los servicios",
+    "searchPlaceholder": "Buscar un servicio",
+    "noSearchResult": "Ningún servicio coincide con tu búsqueda.",
+    "servicesCount": "{{count}} servicio(s)",
+    "fromPrice": "desde {{price}}",
+    "readMore": "Leer más",
+    "readLess": "Ver menos",
+    "serviceClosed": "{{service}} no está disponible del {{from}} al {{to}}.",
+    "serviceClosedDay": "{{service}} no está disponible el {{date}}.",
+    "serviceClosedNext": "Ver disponibilidad a partir del {{date}}",
+    "servicePaused": "No disponible del {{from}} al {{to}}",
+    "servicePausedDay": "No disponible el {{date}}",
+    "smsOptIn": "Recibir un recordatorio por SMS antes de mi cita",
+    "smsOptInHint": "Un solo SMS al número indicado arriba. Pueden aplicarse tarifas de tu operador."
   },
   "waitlist": {
     "title": "Lista de espera",

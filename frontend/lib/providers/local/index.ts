@@ -8,7 +8,7 @@
  * mode for the application (demo-local).
  */
 
-import { IDataProvider, DataMode, PaginatedResponse, BookingFilters, IncomeFilters, ExpenseFilters, Review, ReviewFilters, PromoCode, InteractionHistory, SalonComment, BookingCreateData, IncomeCreateData, IncomeWorkerShare, WorkerStats, ClientStats, ClientAnalytics, DashboardAnalytics, Salon, User, UserSalon, SalonSettings, SalonStats, ServiceCategory, ServiceAddon, BookingAddon, Product, PaginationParams, BookingWithRelations, IncomeWithRelations, SalonWorker, SalaryPayment, PaymentStatusHistory, PaymentStatus, PayrollFilters, ReferralSettings, Referral } from '../types';
+import { IDataProvider, DataMode, PaginatedResponse, BookingFilters, IncomeFilters, ExpenseFilters, Review, ReviewFilters, PromoCode, InteractionHistory, SalonComment, BookingCreateData, IncomeCreateData, IncomeWorkerShare, WorkerStats, ClientStats, ClientAnalytics, DashboardAnalytics, Salon, User, UserSalon, SalonSettings, SalonStats, ServiceCategory, ServiceAddon, BookingAddon, BookingWorkerShare, Product, PaginationParams, BookingWithRelations, IncomeWithRelations, SalonWorker, SalaryPayment, PaymentStatusHistory, PaymentStatus, PayrollFilters, ReferralSettings, Referral } from '../types';
 import { Client, Service, Booking, Income, Expense, ExpenseCategory,
     WaitlistEntry, WaitlistEntryCreateData, WorkerTimeOff, WorkerTimeOffCreateData, TimeOffFilters
 } from '@/types';
@@ -844,7 +844,8 @@ export class LocalStorageProvider implements IDataProvider {
         if (!booking) throw new Error(`Booking ${bookingId} not found`);
         const workerIds = Array.from(new Set([...(booking.workerIds || []), workerId]));
         const primaryWorkerId = isPrimary || !booking.primaryWorkerId ? (isPrimary ? workerId : workerIds[0]) : booking.primaryWorkerId;
-        await this.updateBooking(bookingId, { workerIds, primaryWorkerId });
+        // A stored revenue split no longer matches a changed team
+        await this.updateBooking(bookingId, { workerIds, primaryWorkerId, workerShares: undefined });
     }
 
     async removeWorkerFromBooking(bookingId: number, workerId: number): Promise<void> {
@@ -852,7 +853,7 @@ export class LocalStorageProvider implements IDataProvider {
         if (!booking) throw new Error(`Booking ${bookingId} not found`);
         const workerIds = (booking.workerIds || []).filter(id => id !== workerId);
         const primaryWorkerId = booking.primaryWorkerId === workerId ? workerIds[0] : booking.primaryWorkerId;
-        await this.updateBooking(bookingId, { workerIds, primaryWorkerId });
+        await this.updateBooking(bookingId, { workerIds, primaryWorkerId, workerShares: undefined });
     }
 
     async setBookingWorkers(bookingId: number, workerIds: number[], primaryWorkerId?: number): Promise<void> {
@@ -860,7 +861,14 @@ export class LocalStorageProvider implements IDataProvider {
         if (!booking) throw new Error(`Booking ${bookingId} not found`);
         const unique = Array.from(new Set(workerIds));
         const primary = primaryWorkerId && unique.includes(primaryWorkerId) ? primaryWorkerId : unique[0];
-        await this.updateBooking(bookingId, { workerIds: unique, primaryWorkerId: primary });
+        // Same behaviour as the database: replacing the team drops the stored revenue split
+        await this.updateBooking(bookingId, { workerIds: unique, primaryWorkerId: primary, workerShares: undefined });
+    }
+
+    async setBookingWorkerShares(bookingId: number, shares: BookingWorkerShare[]): Promise<void> {
+        const booking = await this.getBooking(bookingId);
+        if (!booking) throw new Error(`Booking ${bookingId} not found`);
+        await this.updateBooking(bookingId, { workerShares: shares.length > 0 ? shares.map(s => ({ workerId: s.workerId, percentage: s.percentage })) : undefined });
     }
 
     async getBookingWorkers(bookingId: number): Promise<SalonWorker[]> {

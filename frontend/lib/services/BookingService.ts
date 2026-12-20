@@ -5,9 +5,11 @@
  */
 
 import { BaseService } from './BaseService';
-import type { Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingTotals, SalonWorker, Service, ServiceAddon, PaginatedResponse } from '@/types';
+import type { Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingTotals, BookingWorkerShare, SalonWorker, Service, ServiceAddon, PaginatedResponse } from '@/types';
 import { BookingCreateSchema } from '@/lib/validators';
 import { calculateBookingTotals, buildAddonSnapshots, calculateDeposit } from '@/lib/domain/rules/pricingRules';
+import { describeUnavailability, findUnavailableServices } from '@/lib/domain/rules/serviceAvailabilityRules';
+import { describeShares, hasCustomShares, orderTeam, resolveBookingShares, validateBookingShares } from '@/lib/domain/rules/revenueSplitRules';
 
 /** Called once per stylist newly added to a booking, with the user code to notify */
 export type WorkerAddedNotifier = (payload: { booking: Booking; worker: SalonWorker; userCode: string }) => Promise<void>;
@@ -73,6 +75,9 @@ export class BookingService extends BaseService {
         if (isDuplicate) {
             throw new Error('A booking for this client at this time already exists.');
         }
+
+        // A service can be closed over a period (season, training...)
+        await this.assertServicesBookable(data.serviceIds, data.date);
 
         // Check for conflicts (worker overlap)
         const hasConflict = await this.checkConflicts(
@@ -145,6 +150,13 @@ export class BookingService extends BaseService {
         const { addonIds, addons: _ignoredSnapshots, workerIds, primaryWorkerId, serviceIds, ...rest } = data;
         void _ignoredSnapshots;
 
+        // Moving the appointment or changing its services: the services must be open on the target date
+        if (rest.date !== undefined || serviceIds !== undefined) {
+            const date = rest.date ?? (await this.provider.getBooking(id))?.date;
+            const ids = serviceIds ?? (await this.provider.getBookingServices(id)).map(s => s.id);
+            if (date) await this.assertServicesBookable(ids, date);
+        }
+
         const booking = await this.provider.updateBooking(id, {
             ...rest,
             updatedBy: this.getCurrentUser()
@@ -152,9 +164,11 @@ export class BookingService extends BaseService {
 
         // Team and services live in junction tables: sync them explicitly
         if (workerIds !== undefined) {
+            const previous = await this.provider.getBooking(id);
             await this.provider.setBookingWorkers(id, workerIds, primaryWorkerId);
             booking.workerIds = Array.from(new Set(workerIds));
             booking.primaryWorkerId = primaryWorkerId && booking.workerIds.includes(primaryWorkerId) ? primaryWorkerId : booking.workerIds[0];
+            booking.workerShares = await this.keepSharesIfSameTeam(id, booking.workerIds, previous?.workerShares);
         }
         if (serviceIds !== undefined) {
             await this.syncServices(id, serviceIds);
@@ -219,6 +233,8 @@ export class BookingService extends BaseService {
             : (booking.primaryWorkerId && unique.includes(booking.primaryWorkerId) ? booking.primaryWorkerId : unique[0]);
 
         await this.provider.setBookingWorkers(bookingId, unique, primary);
+        // The manager's revenue split survives a change of primary stylist, not a change of team
+        const workerShares = await this.keepSharesIfSameTeam(bookingId, unique, booking.workerShares);
 
         const removedIds = currentIds.filter(id => !unique.includes(id));
         if (addedIds.length > 0) {
@@ -229,12 +245,59 @@ export class BookingService extends BaseService {
         }
 
         const updated = await this.provider.getBooking(bookingId);
-        const result = updated ? { ...updated, workerIds: unique, primaryWorkerId: primary } : { ...booking, workerIds: unique, primaryWorkerId: primary };
+        const result = updated
+            ? { ...updated, workerIds: unique, primaryWorkerId: primary, workerShares }
+            : { ...booking, workerIds: unique, primaryWorkerId: primary, workerShares };
 
         if (notify && addedIds.length > 0) {
             await this.notifyAddedWorkers(result, addedIds, notify);
         }
         return result;
+    }
+
+    /**
+     * Replacing the team rows drops the stored revenue split: write it back when the
+     * team is the same, otherwise the booking returns to the default equal split.
+     */
+    private async keepSharesIfSameTeam(bookingId: number, workerIds: number[], previous?: BookingWorkerShare[]): Promise<BookingWorkerShare[] | undefined> {
+        if (!previous || !hasCustomShares(workerIds, previous)) return undefined;
+        await this.provider.setBookingWorkerShares(bookingId, previous);
+        return previous;
+    }
+
+    /**
+     * Revenue split of a shared booking (RG-B09): the percentages entered by the manager,
+     * or an equal split when none was entered. The primary stylist comes first.
+     */
+    async getWorkerShares(bookingId: number): Promise<BookingWorkerShare[]> {
+        const booking = await this.provider.getBooking(bookingId);
+        if (!booking) throw new Error(`Booking ${bookingId} not found`);
+        return resolveBookingShares(orderTeam(booking.workerIds || [], booking.primaryWorkerId), booking.workerShares);
+    }
+
+    /**
+     * Set the share of revenue of each stylist on a shared booking. The shares must cover
+     * the whole team and add up to 100. An empty list goes back to the equal split.
+     */
+    async setWorkerShares(bookingId: number, shares: BookingWorkerShare[]): Promise<Booking> {
+        const booking = await this.provider.getBooking(bookingId);
+        if (!booking) throw new Error(`Booking ${bookingId} not found`);
+
+        const team = orderTeam(booking.workerIds || [], booking.primaryWorkerId);
+        if (shares.length === 0) {
+            await this.provider.setBookingWorkerShares(bookingId, []);
+            await this.logInteraction('booking', bookingId, 'revenue_split_reset', 'Revenue split back to equal shares');
+            return { ...booking, workerShares: undefined };
+        }
+
+        const cleaned = shares.map(s => ({ workerId: s.workerId, percentage: Math.round(Number(s.percentage) * 100) / 100 }));
+        const error = validateBookingShares(team, cleaned);
+        if (error) throw new Error(error);
+
+        const ordered = resolveBookingShares(team, cleaned);
+        await this.provider.setBookingWorkerShares(bookingId, ordered);
+        await this.logInteraction('booking', bookingId, 'revenue_split_updated', `Revenue split: ${describeShares(ordered)}`);
+        return { ...booking, workerShares: ordered };
     }
 
     /**
@@ -321,6 +384,19 @@ export class BookingService extends BaseService {
         const booking = await this.provider.updateBooking(id, updates);
         await this.logInteraction('booking', id, `deposit_${status}`, reference ? `Reference ${reference}` : undefined);
         return booking;
+    }
+
+    /**
+     * Reject a date on which one of the services is closed to booking
+     */
+    private async assertServicesBookable(serviceIds: number[], date: string): Promise<void> {
+        const services: Service[] = [];
+        for (const serviceId of Array.from(new Set(serviceIds))) {
+            const service = await this.provider.getService(serviceId);
+            if (service) services.push(service);
+        }
+        const [blocked] = findUnavailableServices(services, date);
+        if (blocked) throw new Error(describeUnavailability(blocked));
     }
 
     /**

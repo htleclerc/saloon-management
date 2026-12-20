@@ -12,10 +12,10 @@
 |-----|---------|--------|
 | 1 | Add-ons (catalogue par salon, rattachement aux prestations, étape extras du booking, totaux prix + durée, snapshots sur la réservation, reprise dans le revenu) | ✅ Livré |
 | 2 | Parcours cliente multi-salons (salons listés avec ville et adresse, salon unique auto-sélectionné, étape styliste ouverte aux clientes), acompte fixe ou pourcentage configuré par salon et payé via Stripe Checkout (webhook qui confirme la réservation, simulation en mode démo), mentions obligatoires à accepter | ✅ Livré |
-| 3 | Manager : seconde styliste ajoutée depuis le détail du rendez-vous (styliste réservée = principale, vérification de disponibilité), synchronisation réelle des équipes et prestations sur Supabase, paramètre « les managers voient les finances » appliqué au menu | ✅ Livré (planning styliste, « Mon planning » et notification à l'ajout livrés le 2026-12-19) |
+| 3 | Manager : seconde styliste ajoutée depuis le détail du rendez-vous (styliste réservée = principale, vérification de disponibilité), synchronisation réelle des équipes et prestations sur Supabase, paramètre « les managers voient les finances » appliqué au menu | ✅ Livré (planning styliste, « Mon planning » et notification à l'ajout livrés le 2026-12-19 ; **répartition du revenu** d'une prestation partagée, RG-B09, livrée le 2026-12-20) |
 | 3b | **Page publique de réservation** `/book/<slug>` par salon, sans compte (catalogue, extras, styliste ou « n'importe qui », créneaux calculés côté serveur, coordonnées, mentions, acompte Stripe), lien + QR code dans Configuration > Atelier. Guide : [TESTING_BOOKING.md](TESTING_BOOKING.md) | ✅ Livré |
 | 4a | **Page publique prête pour la production** : e-mails Brevo (reçu cliente + avis salon, confirmation à l'acompte payé, annulation, déplacement, liste d'attente), **lien de gestion cliente** `/book/<slug>/manage/<token>` (annuler / déplacer dans le délai fixé par le salon, sort de l'acompte expliqué), **liste d'attente** persistée (table `booking_waitlist`, panneau sur la page publique quand aucun créneau, page salon Rendez-vous > Liste d'attente), paramètre « délai d'annulation en ligne », limitation de débit sur les routes publiques | ✅ Livré |
-| 4b | Confort restant : indisponibilités de prestation sur une période, catalogue avec photos, rappels SMS. L'import du catalogue Acuity est abandonné : le relevé ne contient pas les noms des prestations (seulement catégorie, durée, prix, description) | ⏸️ |
+| 4b | Confort restant : **catalogue public par catégories** avec photo, recherche et description repliable (RG-B15), **indisponibilité d'une prestation sur une période** (RG-B14), **rappels automatiques** par e-mail et par SMS avec consentement de la cliente (RG-B19). L'import du catalogue Acuity est abandonné : le relevé ne contient pas les noms des prestations (seulement catégorie, durée, prix, description) | ✅ Livré le 2026-12-20 (migrations `20261220` à `20261223` à appliquer, planificateur des rappels à activer : voir § 7) |
 
 Décisions prises avec le propriétaire du projet (2026-10-16) : add-ons définis par salon et rattachés aux prestations ; acompte configurable en montant fixe ou en pourcentage ; le pourcentage de partage styliste / salon existe déjà (`sharingKey`, `income_worker_shares`) et n'est pas redéveloppé.
 État de l'art des solutions américaines : [US_BOOKING_MARKET_BENCHMARK.md](US_BOOKING_MARKET_BENCHMARK.md).
@@ -85,6 +85,7 @@ Observations utiles :
 | RG-B16 | La cliente reçoit un e-mail de confirmation avec un **lien de gestion** pour annuler ou déplacer son rendez-vous, dans un délai fixé par le salon (défaut 24 h) | Acuity (e-mail de confirmation) | Should |
 | RG-B17 | Le salon est prévenu par e-mail d'une réservation, annulation, déplacement ou demande de liste d'attente en ligne | Pratique US (Booksy, Square) | Should |
 | RG-B18 | Les routes publiques sont protégées contre l'abus (limitation de débit par adresse IP) | Exigence technique | Must avant exposition |
+| RG-B19 | La cliente reçoit un **rappel** avant son rendez-vous, une seule fois, dans un délai fixé par le salon (défaut 24 h) : par e-mail, et par SMS si le salon l'a activé **et** si elle a coché l'accord sur la page de réservation | Acuity étape 6 (opt-in SMS), pratique US | Should |
 
 ---
 
@@ -98,11 +99,14 @@ Observations utiles :
 | Ordre des étapes | Client : salon → services → date/heure → récap (étape styliste sautée). Admin : client → services → stylistes → date/heure → récap | Ajouter l'étape « extras » et rendre l'étape styliste disponible à la cliente (avec « n'importe qui ») |
 | Acompte | `lib/payment/` (Stripe, PayPal, Mobile Money) sert uniquement aux **abonnements SaaS**. `bookings` n'a ni montant ni statut de paiement | Nouveau : `deposit_amount`, `deposit_status`, `payment_intent_id` sur `bookings` ; paramètres `depositType`/`depositValue` dans `SalonSettings` ; route API checkout « deposit » Stripe ; webhook qui passe la réservation en `Confirmed` |
 | Seconde styliste | `booking_workers` accepte plusieurs stylistes ; action `manage_team` dans `permissions.ts` ; mais `updateBookingWorkers` dans `BookingProvider` est un stub (`console.warn`) et le modal n'offre pas d'UI | Implémenter `BookingService.setWorkers`, UI « Ajouter une styliste » dans `AppointmentDetailModal`, notion de styliste principale (`is_primary`) |
-| Partage de revenu | `income_worker_shares (amount, percentage, tips)` existe | Pré-remplir les parts à partir des stylistes de la réservation ; UI de répartition pour le manager |
+| Partage de revenu | `income_worker_shares (amount, percentage, tips)` existe | ✅ Livré : répartition saisie par le manager dans le détail du rendez-vous (`booking_workers.share_pct`, parts égales par défaut, aide « au prorata des heures »), reprise telle quelle à la création du revenu |
 | Emploi du temps | `app/team/schedules` (grille semaine + timeline du jour alimentées par `ScheduleService`) ; `app/team/my-schedule` côté styliste ; `weeklySchedule` sur `SalonWorker` sinon horaires du salon | ✅ Livré, avec horaires hebdomadaires éditables par styliste (ou toute l'équipe) et congés (`worker_time_off`, `TimeOffService`) : un congé approuvé retire la styliste du planning et des disponibilités en ligne ; la styliste demande ses congés depuis « Mon planning », le manager approuve ou refuse (notification) |
 | Droits manager | `Sidebar` donne au manager Income, Reports, Expenses | Paramètre de salon « managers voient les finances » (défaut oui), appliqué dans `permissions.ts` et la navigation |
 | Formulaire d'admission | `requireClientApproval` et notes libres uniquement | `SalonSettings.bookingTerms[]` + cases obligatoires au récapitulatif |
-| Liste d'attente | `getAvailableSlots` renvoie un statut `waitlist` | Pas de persistance : à créer si retenue |
+| Liste d'attente | `getAvailableSlots` renvoie un statut `waitlist` | ✅ Livré (lot 4a, table `booking_waitlist`) |
+| Catalogue public | Liste plate de prestations sans image | ✅ Livré : dès qu'un salon a plusieurs catégories, la page ouvre sur les catégories (vignette, nombre de styles, prix « à partir de »), recherche au-delà de 6 prestations, photo par prestation (`services.image_url`), description longue repliable |
+| Indisponibilité d'une prestation | Aucune notion de période | ✅ Livré : `services.unavailable_periods` (périodes avec motif) saisies dans la fiche prestation ; refus côté serveur (page publique, déplacement, liste d'attente, réservation connectée) et message avec la prochaine date ouverte |
+| Rappels | E-mails transactionnels uniquement à la réservation ; paramètre `send_sms_reminders` sans effet | ✅ Livré : tâche planifiée `/api/cron/booking-reminders`, délai `salon_settings.reminder_hours_before`, langue et accord SMS mémorisés sur la réservation (`bookings.locale`, `sms_opt_in`, `reminder_sent_at`) |
 
 ---
 
@@ -127,7 +131,7 @@ Observations utiles :
 ### Lot 3 - Manager : seconde styliste, répartition, planning (RG-B08 à B11)
 1. `booking_workers.is_primary` + `BookingService.setWorkers(bookingId, workerIds, primaryId)`, remplacement du stub dans `BookingProvider`.
 2. UI dans `AppointmentDetailModal` : « Ajouter une styliste », avec vérification de disponibilité (conflits existants dans `checkConflicts`).
-3. Répartition de revenu : pré-remplissage des `income_worker_shares` depuis les stylistes de la réservation, modifiable par le manager.
+3. Répartition de revenu ✅ (2026-12-20) : migration `20261222_booking_revenue_split.sql` (`booking_workers.share_pct`, vide = parts égales) ; règles pures `lib/domain/rules/revenueSplitRules.ts` (parts égales avec reste à la styliste principale, prorata des heures, validation à 100 %) ; `BookingService.getWorkerShares / setWorkerShares` (historique `revenue_split_updated`) ; éditeur `components/booking/RevenueSplitEditor.tsx` dans le détail du rendez-vous, réservé au droit `manage_team` (owner, manager) ; la répartition est conservée tant que l'équipe ne change pas et pré-remplit `income_worker_shares` à la création du revenu.
 4. Planning styliste ✅ (horaires et congés livrés le 2026-12-19 : `lib/domain/rules/timeOffRules.ts`, `TimeOffService`, `computeAvailability.workerHours`, migration `20261021_worker_time_off.sql`) : `lib/domain/rules/scheduleRules.ts` + `ScheduleService` (jour, semaine, semaine d'une styliste, styliste d'un utilisateur) ; `app/team/schedules` refondu (grille semaine avec charge, timeline du jour cliquable vers le rendez-vous) ; `app/team/my-schedule` + entrée « Mon planning » pour le rôle `worker` ; notification in-app (`BookingService.setWorkers(..., notify)`) aux stylistes ajoutées depuis le détail du rendez-vous.
 5. Paramètre « managers voient les finances », appliqué à la navigation et aux règles.
 
@@ -140,8 +144,11 @@ Observations utiles :
 6. UI salon : page `/appointments/waitlist` (statuts en attente / contactée / réservée / annulée, lien vers le rendez-vous créé), bouton depuis Rendez-vous ; champ « Délai d'annulation en ligne » dans Configuration > Atelier.
 7. Tests : `publicBookingRules.test.ts`, `rateLimit.test.ts`, `WaitlistService.test.ts`, E2E `e2e/public-booking-manage.spec.ts` (liste d'attente, déplacement, annulation, délai dépassé, lien inconnu).
 
-### Lot 4b - Confort restant (RG-B14, RG-B15)
-Indisponibilités de prestation sur une période, catalogue avec photos, rappels SMS, planning styliste alimenté par les réservations et notification à l'ajout sur une prestation partagée.
+### Lot 4b - Confort restant (RG-B14, RG-B15, RG-B19) - livré
+1. **Catalogue par catégories (RG-B15)** : migration `20261220_service_photos.sql` (`services.image_url`) ; photo redimensionnée dans le navigateur à l'ajout / modification d'une prestation ; règles `lib/domain/rules/catalogRules.ts` ; composant `components/booking/PublicServiceCatalog.tsx` (catégories d'abord dès qu'il y en a plusieurs, recherche insensible aux accents, « Tout afficher », descriptions repliables).
+2. **Indisponibilité sur une période (RG-B14)** : migration `20261221_service_unavailability.sql` (`services.unavailable_periods`, JSON de périodes `{ startDate, endDate, reason }`) ; règles `lib/domain/rules/serviceAvailabilityRules.ts` ; éditeur de périodes dans la fiche prestation ; la route des créneaux renvoie `closure` (prestation fermée, prochaine date ouverte) et les routes de création, de déplacement et de liste d'attente refusent la date ; même contrôle dans `BookingService` pour les réservations saisies par le salon.
+3. **Rappels (RG-B19)** : migration `20261223_booking_reminders.sql` ; règles `lib/domain/rules/reminderRules.ts` (échéance calculée dans le fuseau du salon, jamais moins d'une heure avant, jamais pour une réservation prise dans l'heure, acompte en attente exclu) ; traitement `lib/public-booking/reminders.ts` (réservation marquée avant l'envoi pour ne jamais doubler, libérée si tous les envois échouent, à nouveau rappelée si elle est déplacée, trace `reminder_sent` dans l'historique) ; e-mail `booking-reminder` (détails, mentions du salon, lien de gestion) et SMS Brevo (`lib/sms/service.ts`) ; route protégée `GET /api/cron/booking-reminders` appelée chaque heure par le workflow `Booking reminders` ; réglages dans Configuration > Atelier > Rappels de rendez-vous ; case d'accord SMS sur la page publique quand le salon l'a activé. Choix d'architecture : [ADR 002](../adr/002-booking-reminders.md).
+4. Le planning styliste et la notification à l'ajout sur une prestation partagée, initialement prévus ici, ont été livrés avec le lot 3.
 
 ---
 
@@ -149,10 +156,20 @@ Indisponibilités de prestation sur une période, catalogue avec photos, rappels
 
 1. Add-ons : définis par salon et rattachés à des prestations (proposition), ou par catégorie ?
 2. Acompte : montant fixe (ex. 50 $) ou pourcentage ? Remboursable selon quelles règles d'annulation ?
-3. Prestation partagée : la seconde styliste est-elle payée au prorata des heures ou à un pourcentage fixé par le manager ?
+3. Prestation partagée : la seconde styliste est-elle payée au prorata des heures ou à un pourcentage fixé par le manager ? *En attendant la réponse, les deux sont possibles : le manager saisit les pourcentages (parts égales par défaut) et un bouton les calcule à partir des heures de chacune.*
 4. Une styliste présente dans les deux salons (cas Orphelia) : un seul profil avec deux salons, ou deux profils ?
 5. Le mot « [Pick up] » dans le vocal D n'a pas été compris : de quelle fonctionnalité s'agit-il ?
 
 ---
 
-**Dernière mise à jour** : 2026-12-19
+## 7. Mise en service du lot 4b et de la répartition
+
+1. Appliquer les migrations `20261220_service_photos.sql`, `20261221_service_unavailability.sql`, `20261222_booking_revenue_split.sql` et `20261223_booking_reminders.sql` (workflow *Database migrations*, voir [CI_CD.md](../CI_CD.md) § 5). Tant qu'elles ne sont pas appliquées, les pages restent utilisables mais les photos, périodes, répartitions et rappels ne sont pas enregistrés.
+2. Rappels : définir `CRON_SECRET` côté hébergement et dans les secrets GitHub, la variable GitHub `APP_BASE_URL`, puis vérifier un premier passage du workflow *Booking reminders* ([CI_CD.md](../CI_CD.md) § 5b).
+3. SMS : crédits SMS sur le compte Brevo et `BREVO_SMS_SENDER` (aux États-Unis et au Canada, l'expéditeur doit être un numéro acheté, pas un nom). Activer ensuite « Rappeler aussi par SMS » dans Configuration > Atelier.
+
+Non couvert par ces lots : remboursement automatique de l'acompte via Stripe (action manuelle du salon), rappel pour les réservations sans e-mail ni accord SMS, envoi réel de SMS vérifié en conditions réelles (à tester avec un compte Brevo crédité).
+
+---
+
+**Dernière mise à jour** : 2026-12-20

@@ -33,7 +33,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthProvider";
 import { useBooking } from "@/context/BookingProvider";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { format, subDays, isBefore, isAfter, startOfToday } from "date-fns";
 import { incomeService, productService, tipsService, promoCodeService, serviceService, workerService, clientService } from "@/lib/services";
 import { CalculatedTipSplit } from "@/lib/services/TipsService";
@@ -44,6 +44,7 @@ import { useActionPermissions } from "@/lib/permissions";
 import { useTranslation } from "@/i18n";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useNotifications } from "@/context/NotificationProvider";
+import { orderTeam, resolveBookingShares } from "@/lib/domain/rules/revenueSplitRules";
 
 
 
@@ -109,6 +110,8 @@ function AddIncomeContent() {
     const [notes, setNotes] = useState("");
     const [paymentMethod, setPaymentMethod] = useState("card");
     const [assignedWorkers, setAssignedWorkers] = useState<{ workerId: number, percentage: number, tips?: number, keyOverride?: number, amountOverride?: number }[]>([]);
+    // Booking of the URL (?bookingId=) already applied to the form
+    const appliedBookingParam = useRef<number | null>(null);
 
     // Service Selection Logic
     const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
@@ -168,13 +171,16 @@ function AddIncomeContent() {
         // If editing, ignore bookingId param to avoid overwriting loaded data
         const isEditing = searchParams.get('edit');
 
-        if (bookingIdParam && bookings.length > 0 && !isEditing) {
+        // Wait for the catalog and the team: the booking's services and stylists are matched against them.
+        // Applied once, so later reloads do not overwrite what the user changed.
+        if (bookingIdParam && bookings.length > 0 && workers.length > 0 && services.length > 0 && !isEditing) {
             const bId = Number(bookingIdParam);
-            if (!isNaN(bId)) {
+            if (!isNaN(bId) && appliedBookingParam.current !== bId) {
+                appliedBookingParam.current = bId;
                 handleBookingChange(bId);
             }
         }
-    }, [searchParams, bookings]);
+    }, [searchParams, bookings, workers, services]);
 
     // Edit logic
     useEffect(() => {
@@ -266,6 +272,13 @@ function AddIncomeContent() {
         // Skip if we're in edit mode to avoid overwriting loaded workers
         if (searchParams.get("edit")) return;
 
+        // Opened from a booking: its stylists and their revenue split win over the default stylist
+        const preselectedBooking = searchParams.get("bookingId");
+        if (preselectedBooking) {
+            const booking = bookings.find(b => b.id === Number(preselectedBooking));
+            if (bookings.length === 0 || (booking?.workerIds || []).length > 0) return;
+        }
+
         const exactRole = user?.role;
         if (exactRole === 'worker') {
             const wId = getWorkerId();
@@ -275,7 +288,7 @@ function AddIncomeContent() {
             const defaultId = workers.length > 0 ? workers[0].id : 1;
             setAssignedWorkers([{ workerId: defaultId, percentage: 100 }]);
         }
-    }, [user?.role, getWorkerId, workers, searchParams]);
+    }, [user?.role, getWorkerId, workers, searchParams, bookings]);
 
     const eligibleBookings = bookings.filter(b => {
         const bookingDate = new Date(b.date);
@@ -327,20 +340,13 @@ function AddIncomeContent() {
                 setBaseAmount(Math.round((total + addonTotal) * 100) / 100);
             }
 
-            // Always auto-populate workers on booking change
-            const bookingWorkerIds = booking.workerIds || [];
-            const bookingWorkers = bookingWorkerIds.map(wId => {
-                const worker = workers.find(w => w.id === wId);
-                return worker ? { workerId: worker.id, percentage: 0 } : null;
-            }).filter(w => w !== null) as { workerId: number, percentage: number }[];
+            // Always auto-populate workers on booking change, with the revenue split of the booking:
+            // the percentages set by the manager on a shared booking, equal shares otherwise
+            const bookingWorkerIds = orderTeam(booking.workerIds || [], booking.primaryWorkerId)
+                .filter(wId => workers.some(w => w.id === wId));
 
-            if (bookingWorkers.length > 0) {
-                const equalPart = Number((100 / bookingWorkers.length).toFixed(2));
-                const updatedWorkers = bookingWorkers.map((aw, idx) => ({
-                    ...aw,
-                    percentage: idx === bookingWorkers.length - 1 ? Number((100 - (equalPart * (bookingWorkers.length - 1))).toFixed(2)) : equalPart
-                }));
-                setAssignedWorkers(updatedWorkers);
+            if (bookingWorkerIds.length > 0) {
+                setAssignedWorkers(resolveBookingShares(bookingWorkerIds, booking.workerShares));
             }
         }
     };
@@ -1077,6 +1083,7 @@ function AddIncomeContent() {
                                                         value={percentage}
                                                         onChange={(e) => updateWorkerPercentage(idx, Number(e.target.value))}
                                                         disabled={!canModify}
+                                                        data-testid={`income-share-pct-${idx}`}
                                                         className="w-full bg-white/20 border border-white/30 rounded-lg pl-3 pr-6 h-10 text-white text-sm font-bold focus:outline-none focus:ring-2 focus:ring-white/50 outline-none hover:bg-white/25 transition disabled:opacity-50"
                                                     />
                                                     <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] opacity-60 font-black">%</span>
