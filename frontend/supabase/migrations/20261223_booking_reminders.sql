@@ -20,6 +20,23 @@ CREATE INDEX IF NOT EXISTS idx_bookings_reminder_pending
     ON bookings(date)
     WHERE reminder_sent_at IS NULL;
 
+-- A booking moved to another day or time is reminded again for its new slot
+CREATE OR REPLACE FUNCTION reset_booking_reminder_on_move()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.date IS DISTINCT FROM OLD.date OR NEW.time IS DISTINCT FROM OLD.time THEN
+        NEW.reminder_sent_at := NULL;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_bookings_reset_reminder ON bookings;
+CREATE TRIGGER trg_bookings_reset_reminder
+    BEFORE UPDATE OF date, time ON bookings
+    FOR EACH ROW
+    EXECUTE FUNCTION reset_booking_reminder_on_move();
+
 -- How long before the appointment the reminder is sent (hours)
 ALTER TABLE salon_settings
     ADD COLUMN IF NOT EXISTS reminder_hours_before INTEGER NOT NULL DEFAULT 24;
