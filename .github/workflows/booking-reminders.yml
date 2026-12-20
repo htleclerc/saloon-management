@@ -6,7 +6,8 @@ name: Booking reminders
 #
 # Needs two repository settings (Settings > Secrets and variables > Actions):
 #   - secret   CRON_SECRET   same value as the CRON_SECRET variable of the application
-#   - variable APP_BASE_URL  public address of the application, e.g. https://app.example.com
+#   - variable APP_BASE_URL  public address of the deployed application, e.g. https://app.example.com
+#                            (same address as NEXT_PUBLIC_APP_URL on the hosting side)
 # Without them the job does nothing. See docs/CI_CD.md.
 
 on:

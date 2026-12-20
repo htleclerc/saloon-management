@@ -26,7 +26,7 @@ const call = (authorization?: string, method: 'GET' | 'POST' = 'GET') => {
 describe('booking reminders endpoint', () => {
     beforeEach(() => {
         vi.stubEnv('CRON_SECRET', SECRET);
-        vi.stubEnv('APP_BASE_URL', '');
+        vi.stubEnv('NEXT_PUBLIC_APP_URL', '');
         sendDueBookingReminders.mockReset().mockResolvedValue(RESULT);
         createSupabaseAdmin.mockClear();
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -76,8 +76,8 @@ describe('booking reminders endpoint', () => {
         expect(sendDueBookingReminders).toHaveBeenCalledTimes(1);
     });
 
-    it('builds the client links from APP_BASE_URL when it is set', async () => {
-        vi.stubEnv('APP_BASE_URL', 'https://book.salon.example/');
+    it('builds the client links from NEXT_PUBLIC_APP_URL when it is set', async () => {
+        vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://book.salon.example/');
 
         await call(`Bearer ${SECRET}`);
 

@@ -28,7 +28,8 @@ async function handle(request: NextRequest) {
     }
 
     try {
-        const origin = (process.env.APP_BASE_URL || request.nextUrl.origin).replace(/\/+$/, '');
+        // Links of the reminders: the public address of the app, else the address the scheduler called
+        const origin = (process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin).replace(/\/+$/, '');
         const result = await sendDueBookingReminders(createSupabaseAdmin(), { origin });
         return NextResponse.json(result);
     } catch (error) {
