@@ -152,7 +152,7 @@ export default function PublicBookingPage() {
     const visibleSteps = steps.filter(s => s !== 'extras' || offeredAddons.length > 0);
     const stepIndex = visibleSteps.indexOf(step);
 
-    const goNext = () => { const next = visibleSteps[stepIndex + 1]; if (next) setStep(next); };
+    const goNext = () => { const next = visibleSteps[stepIndex + 1]; if (next) { setSubmitError(null); setStep(next); } };
     const goBack = () => { const prev = visibleSteps[stepIndex - 1]; if (prev) setStep(prev); };
 
     const canContinue = (): boolean => {
@@ -189,7 +189,7 @@ export default function PublicBookingPage() {
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
                 setSubmitError(data.error || t('publicBooking.errors.generic'));
-                if (res.status === 409) { setStep('schedule'); loadSlots(date); }
+                if (res.status === 409) { setStep('schedule'); loadSlots(date); window.scrollTo({ top: 0, behavior: 'smooth' }); }
                 return;
             }
             if (data.checkoutUrl) {
@@ -327,6 +327,10 @@ export default function PublicBookingPage() {
                 )}
 
                 {/* Step: services */}
+                {submitError && (
+                    <p className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700 flex items-center gap-2" role="alert" data-testid="submit-error"><AlertCircle className="w-4 h-4 shrink-0" /> {submitError}</p>
+                )}
+
                 {step === 'services' && (
                     <section className="space-y-6" data-testid="step-services">
                         <h2 className="text-lg font-bold text-gray-900">{t('publicBooking.selectServices')}</h2>
@@ -603,10 +607,6 @@ export default function PublicBookingPage() {
 
                         {!submitting && !canContinue() && (
                             <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3" role="status" data-testid="required-hint">{t('publicBooking.requiredHint')}</p>
-                        )}
-
-                        {submitError && (
-                            <p className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700 flex items-center gap-2" role="alert"><AlertCircle className="w-4 h-4" /> {submitError}</p>
                         )}
                     </section>
                 )}

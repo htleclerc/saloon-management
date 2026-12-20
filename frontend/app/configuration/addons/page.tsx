@@ -174,19 +174,21 @@ export default function AddonsConfigPage() {
                         </div>
                         <div className="flex items-center gap-3 self-end sm:self-auto">
                             <button
+                                type="button"
                                 onClick={() => handleToggleActive(addon)}
                                 disabled={!canModify}
-                                className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${addon.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'} disabled:opacity-50`}
+                                aria-pressed={addon.isActive}
+                                className={`px-3 py-1 rounded-full text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2 ${addon.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'} disabled:opacity-50`}
                             >
                                 {addon.isActive ? t("common.active") : t("common.inactive")}
                             </button>
                             <ReadOnlyGuard>
-                                <button onClick={() => handleOpenModal(addon)} className="p-2 text-gray-400 hover:text-color-primary transition-colors" aria-label={t("common.edit")}>
+                                <button type="button" onClick={() => handleOpenModal(addon)} className="p-2 rounded-lg text-gray-400 hover:text-color-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2" aria-label={t("common.edit")}>
                                     <Pencil className="w-4 h-4" />
                                 </button>
                             </ReadOnlyGuard>
                             <ReadOnlyGuard>
-                                <button onClick={() => handleDelete(addon)} className="p-2 text-gray-400 hover:text-red-500 transition-colors" aria-label={t("common.delete")}>
+                                <button type="button" onClick={() => handleDelete(addon)} className="p-2 rounded-lg text-gray-400 hover:text-red-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2" aria-label={t("common.delete")}>
                                     <Trash2 className="w-4 h-4" />
                                 </button>
                             </ReadOnlyGuard>
