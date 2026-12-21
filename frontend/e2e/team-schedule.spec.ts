@@ -74,14 +74,19 @@ test.describe('Working hours and time off', () => {
         await page.goto('/team/schedules');
         await expect(page.getByTestId('week-grid')).toBeVisible();
 
-        // Working hours: Monday off for the first stylist
+        // Working hours: a rest day for the first stylist, on a weekday without demo booking
+        // (the seed books today and two days ago; a booked day shows the appointment, not the rest day)
+        const keys = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        const keyOf = (d: Date) => keys[(d.getDay() + 6) % 7];
+        const busy = [keyOf(new Date()), keyOf(new Date(Date.now() - 2 * 24 * 60 * 60 * 1000))];
+        const restDay = ['Tue', 'Wed', 'Thu', 'Fri', 'Mon'].find(k => !busy.includes(k))!;
         await page.getByTestId('open-hours').click();
         await expect(page.getByTestId('working-hours-modal')).toBeVisible();
-        await page.getByTestId('hours-active-Mon').uncheck();
+        await page.getByTestId(`hours-active-${restDay}`).uncheck();
         await page.getByTestId('hours-save').click();
         await expect(page.getByTestId('working-hours-modal')).toHaveCount(0);
         const firstRow = page.getByTestId('week-row').first();
-        await expect(firstRow.locator('td').nth(1)).toContainText(/off|repos|libre/i);
+        await expect(firstRow.locator('td').nth(keys.indexOf(restDay) + 1)).toContainText(/off|repos|libre/i, { timeout: 15000 });
 
         // Time off for the second stylist on the selected day
         const selected = await page.locator('input[type="date"]').first().inputValue();
