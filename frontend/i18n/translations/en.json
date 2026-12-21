@@ -1015,7 +1015,13 @@
       "morning": "Morning",
       "afternoon": "Afternoon",
       "evening": "Evening",
-      "unavailable": "Unavailable"
+      "unavailable": "Unavailable",
+      "closed": "The salon is closed on this date.",
+      "noSlots": "No free time on this date for the chosen stylists. Pick another date or another stylist.",
+      "slotUnavailable": "Unavailable slot",
+      "stylistOff": "{{name}} is off on this date.",
+      "stylistOffReason": "{{name}} is off on this date ({{reason}}).",
+      "stylistHours": "{{name}}: works {{start}} - {{end}}"
     },
     "summary": {
       "title": "Review your booking",
@@ -1057,7 +1063,10 @@
     "terms": {
       "title": "Before booking, please confirm:",
       "required": "All statements must be accepted to continue."
-    }
+    },
+    "createSuccess": "Appointment booked.",
+    "updateSuccess": "Appointment updated.",
+    "clientCreateFailed": "The client could not be saved."
   },
   "calendar": {
     "title": "Interactive Calendar",

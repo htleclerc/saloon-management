@@ -989,7 +989,13 @@
       "morning": "Mañana",
       "afternoon": "Tarde",
       "evening": "Noche",
-      "unavailable": "No disponible"
+      "unavailable": "No disponible",
+      "closed": "El salón está cerrado en esta fecha.",
+      "noSlots": "No hay horarios libres en esta fecha para los estilistas elegidos. Elige otra fecha u otro estilista.",
+      "slotUnavailable": "Horario no disponible",
+      "stylistOff": "{{name}} está de descanso en esta fecha.",
+      "stylistOffReason": "{{name}} está de descanso en esta fecha ({{reason}}).",
+      "stylistHours": "{{name}}: trabaja de {{start}} a {{end}}"
     },
     "summary": {
       "title": "Revisar su reserva",
@@ -1031,7 +1037,10 @@
     "terms": {
       "title": "Antes de reservar, confirma:",
       "required": "Debes aceptar todas las condiciones para continuar."
-    }
+    },
+    "createSuccess": "Cita reservada.",
+    "updateSuccess": "Cita actualizada.",
+    "clientCreateFailed": "No se pudo guardar el cliente."
   },
   "calendar": {
     "title": "Calendario Interactivo",

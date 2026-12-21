@@ -27,6 +27,7 @@ import { PayrollService, payrollService, type PayrollSummary } from './PayrollSe
 import { ReferralService, referralService } from './ReferralService';
 import { WaitlistService, waitlistService } from './WaitlistService';
 import { ScheduleService, scheduleService } from './ScheduleService';
+import { AvailabilityService, availabilityService } from './AvailabilityService';
 import { TimeOffService, timeOffService } from './TimeOffService';
 
 // Export everything
@@ -51,6 +52,7 @@ export {
     ReferralService, referralService,
     WaitlistService, waitlistService,
     ScheduleService, scheduleService,
+    AvailabilityService, availabilityService,
     TimeOffService, timeOffService
 };
 
@@ -61,6 +63,7 @@ export const Services = {
     booking: bookingService,
     waitlist: waitlistService,
     schedule: scheduleService,
+    availability: availabilityService,
     timeOff: timeOffService,
     income: incomeService,
     expense: expenseService,

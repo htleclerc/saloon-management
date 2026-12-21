@@ -1015,7 +1015,13 @@
       "morning": "Matin",
       "afternoon": "Après-midi",
       "evening": "Soirée",
-      "unavailable": "Indisponible"
+      "unavailable": "Indisponible",
+      "closed": "Le salon est fermé à cette date.",
+      "noSlots": "Aucun créneau libre à cette date pour les stylistes choisis. Choisissez une autre date ou un autre styliste.",
+      "slotUnavailable": "Créneau indisponible",
+      "stylistOff": "{{name}} est en congé à cette date.",
+      "stylistOffReason": "{{name}} est en congé à cette date ({{reason}}).",
+      "stylistHours": "{{name}} : travaille de {{start}} à {{end}}"
     },
     "summary": {
       "title": "Vérifiez votre réservation",
@@ -1057,7 +1063,10 @@
     "terms": {
       "title": "Avant de réserver, merci de confirmer :",
       "required": "Toutes les mentions doivent être acceptées pour continuer."
-    }
+    },
+    "createSuccess": "Rendez-vous enregistré.",
+    "updateSuccess": "Rendez-vous mis à jour.",
+    "clientCreateFailed": "Le client n'a pas pu être enregistré."
   },
   "calendar": {
     "title": "Calendrier Interactif",

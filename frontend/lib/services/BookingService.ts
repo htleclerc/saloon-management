@@ -10,6 +10,7 @@ import { BookingCreateSchema } from '@/lib/validators';
 import { calculateBookingTotals, buildAddonSnapshots, calculateDeposit } from '@/lib/domain/rules/pricingRules';
 import { describeUnavailability, findUnavailableServices } from '@/lib/domain/rules/serviceAvailabilityRules';
 import { describeShares, hasCustomShares, orderTeam, resolveBookingShares, validateBookingShares } from '@/lib/domain/rules/revenueSplitRules';
+import { describeWorkingIssue, workingIssuesAt } from '@/lib/domain/rules/scheduleRules';
 
 /** Called once per stylist newly added to a booking, with the user code to notify */
 export type WorkerAddedNotifier = (payload: { booking: Booking; worker: SalonWorker; userCode: string }) => Promise<void>;
@@ -78,6 +79,9 @@ export class BookingService extends BaseService {
 
         // A service can be closed over a period (season, training...)
         await this.assertServicesBookable(data.serviceIds, data.date);
+
+        // The stylists must be working that day and at that time (hours, time off)
+        await this.assertWorkersWorking(data.salonId, data.workerIds || [], data.date, data.time, data.duration);
 
         // Check for conflicts (worker overlap)
         const hasConflict = await this.checkConflicts(
@@ -157,6 +161,15 @@ export class BookingService extends BaseService {
             if (date) await this.assertServicesBookable(ids, date);
         }
 
+        // Moving the appointment or changing its team: the stylists must be working on the new slot
+        if (rest.date !== undefined || rest.time !== undefined || rest.duration !== undefined || workerIds !== undefined) {
+            const current = await this.provider.getBooking(id);
+            if (current) {
+                const team = workerIds ?? current.workerIds ?? [];
+                await this.assertWorkersWorking(current.salonId, team, rest.date ?? current.date, rest.time ?? current.time, rest.duration ?? current.duration);
+            }
+        }
+
         const booking = await this.provider.updateBooking(id, {
             ...rest,
             updatedBy: this.getCurrentUser()
@@ -221,6 +234,7 @@ export class BookingService extends BaseService {
         const addedIds = unique.filter(id => !currentIds.includes(id));
 
         if (addedIds.length > 0) {
+            await this.assertWorkersWorking(booking.salonId, addedIds, booking.date, booking.time, booking.duration);
             const busy = await this.findBusyWorkers(booking.salonId, addedIds, booking.date, booking.time, booking.duration, bookingId);
             if (busy.length > 0) {
                 const names = busy.map(w => w.name).join(', ');
@@ -321,6 +335,31 @@ export class BookingService extends BaseService {
     /**
      * Workers among `workerIds` who already have an overlapping booking on that slot
      */
+/**
+     * Reject a slot outside the working hours of a stylist, or on a day off (approved
+     * time off, rest day). Skipped when the provider cannot describe the stylists.
+     */
+    private async assertWorkersWorking(salonId: number, workerIds: number[], date: string, time: string, duration: number): Promise<void> {
+        const ids = Array.from(new Set(workerIds));
+        if (ids.length === 0 || !date || !time) return;
+        const provider = this.provider as Partial<typeof this.provider>;
+        if (typeof provider.getWorker !== 'function') return;
+
+        const workers: SalonWorker[] = [];
+        for (const id of ids) {
+            const worker = await provider.getWorker(id);
+            if (worker) workers.push(worker);
+        }
+        const [settings, timeOffs] = await Promise.all([
+            typeof provider.getSalonSettings === 'function' ? provider.getSalonSettings(salonId).catch(() => null) : Promise.resolve(null),
+            typeof provider.getWorkerTimeOffs === 'function' ? provider.getWorkerTimeOffs(salonId, { from: date, to: date, status: 'approved' }).catch(() => []) : Promise.resolve([]),
+        ]);
+        const issues = workingIssuesAt(workers, date, time, duration, settings?.openingHours, timeOffs);
+        if (issues.length > 0) {
+            throw new Error(issues.map(i => describeWorkingIssue(i, date)).join('; '));
+        }
+    }
+
     private async findBusyWorkers(
         salonId: number,
         workerIds: number[],

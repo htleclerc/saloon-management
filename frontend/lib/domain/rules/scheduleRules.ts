@@ -136,6 +136,49 @@ const baseHoursOn = (worker: Pick<SalonWorker, 'weeklySchedule'>, date: string, 
     return { active: weekDayKeyOf(date) !== 'Sun', start: '09:00', end: '18:00' };
 };
 
+export type WorkingIssueReason = 'off' | 'outside_hours';
+
+export interface WorkingIssue {
+    worker: Pick<SalonWorker, 'id' | 'name' | 'weeklySchedule'>;
+    hours: WorkerDayHours;
+    reason: WorkingIssueReason;
+}
+
+/**
+ * Stylists who cannot take a slot: off that day (time off or rest day), or working
+ * hours that do not cover the whole slot. Used before a staff booking is saved.
+ */
+export const workingIssuesAt = (
+    workers: Pick<SalonWorker, 'id' | 'name' | 'weeklySchedule'>[],
+    date: string,
+    time: string,
+    duration: number,
+    openingHours?: OpeningHours[],
+    timeOffs?: WorkerTimeOff[]
+): WorkingIssue[] => {
+    const start = toMinutes(time);
+    const end = start + Math.max(0, duration);
+    const issues: WorkingIssue[] = [];
+    for (const worker of workers) {
+        const hours = workerHoursOn(worker, date, openingHours, timeOffs);
+        if (!hours.active) {
+            issues.push({ worker, hours, reason: 'off' });
+        } else if (start < toMinutes(hours.start) || end > toMinutes(hours.end)) {
+            issues.push({ worker, hours, reason: 'outside_hours' });
+        }
+    }
+    return issues;
+};
+
+/** Human readable reason of a working issue, for error messages */
+export const describeWorkingIssue = (issue: WorkingIssue, date: string): string => {
+    if (issue.reason === 'off') {
+        const why = issue.hours.timeOff?.reason ? ` (${issue.hours.timeOff.reason})` : '';
+        return `${issue.worker.name} is off on ${date}${why}`;
+    }
+    return `${issue.worker.name} works ${issue.hours.start}-${issue.hours.end} on ${date}`;
+};
+
 // ------------------------------------------------------------
 // Building the planning
 // ------------------------------------------------------------
