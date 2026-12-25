@@ -7,13 +7,14 @@
 
 import { supabase, isSupabaseConfigured } from '@/lib/supabase/client';
 import type { IDataProvider } from '@/lib/providers/types';
+import { normalizeUnavailablePeriods } from '@/lib/domain/rules/serviceAvailabilityRules';
 import type {
     User, UserSalon, Salon, SalonSettings, SalonStats,
     SalonWorker, WorkerStats,
     Client, ClientStats, ClientAnalytics,
     DashboardAnalytics,
     ServiceCategory, Service, ServiceAddon, Product,
-    Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingAddon,
+    Booking, BookingWithRelations, BookingCreateData, BookingFilters, BookingAddon, BookingWorkerShare,
     Income, IncomeWithRelations, IncomeCreateData, IncomeWorkerShare, IncomeFilters,
     ExpenseCategory, Expense, ExpenseFilters,
     Review, ReviewFilters,
@@ -56,7 +57,15 @@ interface BookingAddonRow {
 interface BookingWorkerRow {
     worker_id: number;
     is_primary?: boolean | null;
+    share_pct?: number | string | null;
 }
+
+/** Revenue split stored on the team rows; undefined unless every stylist of a shared booking has a share */
+const workerSharesFromRows = (rows: BookingWorkerRow[] | null | undefined): BookingWorkerShare[] | undefined => {
+    if (!rows || rows.length < 2) return undefined;
+    if (rows.some(row => row.share_pct === null || row.share_pct === undefined)) return undefined;
+    return rows.map(row => ({ workerId: row.worker_id, percentage: Number(row.share_pct) }));
+};
 
 interface TimeOffRow {
     id: number;
@@ -978,6 +987,7 @@ export class SupabaseProvider implements IDataProvider {
             bookingTerms: Array.isArray(db.booking_terms) ? db.booking_terms : [],
             managersCanViewFinances: db.managers_can_view_finances !== false,
             cancellationHours: db.cancellation_hours === null || db.cancellation_hours === undefined ? 24 : Number(db.cancellation_hours),
+            reminderHoursBefore: db.reminder_hours_before === null || db.reminder_hours_before === undefined ? 24 : Number(db.reminder_hours_before),
             createdAt: new Date(db.created_at),
             updatedAt: new Date(db.updated_at)
         };
@@ -1004,6 +1014,7 @@ export class SupabaseProvider implements IDataProvider {
         if (settings.bookingTerms !== undefined) db.booking_terms = settings.bookingTerms;
         if (settings.managersCanViewFinances !== undefined) db.managers_can_view_finances = settings.managersCanViewFinances;
         if (settings.cancellationHours !== undefined) db.cancellation_hours = settings.cancellationHours;
+        if (settings.reminderHoursBefore !== undefined) db.reminder_hours_before = settings.reminderHoursBefore;
         return db;
     }
 
@@ -1279,6 +1290,8 @@ export class SupabaseProvider implements IDataProvider {
             price: data.price,
             duration: data.duration,
             icon: data.icon,
+            image_url: data.imageUrl || null,
+            unavailable_periods: normalizeUnavailablePeriods(data.unavailablePeriods),
             is_active: data.isActive ?? true
         };
 
@@ -1301,6 +1314,8 @@ export class SupabaseProvider implements IDataProvider {
         if (data.price !== undefined) dbService.price = data.price;
         if (data.duration !== undefined) dbService.duration = data.duration;
         if (data.icon !== undefined) dbService.icon = data.icon;
+        if (data.imageUrl !== undefined) dbService.image_url = data.imageUrl || null;
+        if (data.unavailablePeriods !== undefined) dbService.unavailable_periods = normalizeUnavailablePeriods(data.unavailablePeriods);
         if (data.isActive !== undefined) dbService.is_active = data.isActive;
 
         const { data: updated, error } = await supabase
@@ -1453,7 +1468,7 @@ export class SupabaseProvider implements IDataProvider {
             *,
             client:clients(name),
             booking_services(service_id),
-            booking_workers(worker_id, is_primary),
+            booking_workers(*),
             booking_addons(addon_id, name, price_snapshot, duration_snapshot)
         `, { count: 'exact' })
             .eq('salon_id', salonId);
@@ -1512,7 +1527,7 @@ export class SupabaseProvider implements IDataProvider {
             *,
             client:clients(name),
             booking_services(service_id),
-            booking_workers(worker_id, is_primary),
+            booking_workers(*),
             booking_addons(addon_id, name, price_snapshot, duration_snapshot)
         `)
             .eq('id', id)
@@ -1689,6 +1704,26 @@ export class SupabaseProvider implements IDataProvider {
         if (error) throw new Error(`Failed to assign booking workers: ${error.message}`);
     }
 
+    async setBookingWorkerShares(bookingId: number, shares: BookingWorkerShare[]): Promise<void> {
+        if (shares.length === 0) {
+            const { error } = await supabase
+                .from('booking_workers')
+                .update({ share_pct: null })
+                .eq('booking_id', bookingId);
+            if (error) throw new Error(`Failed to reset the revenue split: ${error.message}`);
+            return;
+        }
+
+        for (const share of shares) {
+            const { error } = await supabase
+                .from('booking_workers')
+                .update({ share_pct: share.percentage })
+                .eq('booking_id', bookingId)
+                .eq('worker_id', share.workerId);
+            if (error) throw new Error(`Failed to save the revenue split: ${error.message}`);
+        }
+    }
+
     async removeWorkerFromBooking(bookingId: number, workerId: number): Promise<void> {
         const { error } = await supabase
             .from('booking_workers')
@@ -1697,6 +1732,13 @@ export class SupabaseProvider implements IDataProvider {
             .eq('worker_id', workerId);
 
         if (error) throw new Error(`Failed to remove worker from booking: ${error.message}`);
+
+        // The remaining shares no longer add up to 100: back to the default split
+        const { error: resetError } = await supabase
+            .from('booking_workers')
+            .update({ share_pct: null })
+            .eq('booking_id', bookingId);
+        if (resetError) throw new Error(`Failed to reset the revenue split: ${resetError.message}`);
     }
 
     async getBookingWorkers(bookingId: number): Promise<SalonWorker[]> {
@@ -2145,6 +2187,8 @@ export class SupabaseProvider implements IDataProvider {
             price: db.price,
             duration: db.duration,
             icon: db.icon,
+            imageUrl: db.image_url || undefined,
+            unavailablePeriods: normalizeUnavailablePeriods(db.unavailable_periods),
             isActive: db.is_active,
             createdAt: new Date(db.created_at),
             updatedAt: new Date(db.updated_at),
@@ -2162,6 +2206,8 @@ export class SupabaseProvider implements IDataProvider {
         if (service.price !== undefined) db.price = service.price;
         if (service.duration !== undefined) db.duration = service.duration;
         if (service.icon !== undefined) db.icon = service.icon;
+        if (service.imageUrl !== undefined) db.image_url = service.imageUrl || null;
+        if (service.unavailablePeriods !== undefined) db.unavailable_periods = normalizeUnavailablePeriods(service.unavailablePeriods);
         if (service.isActive !== undefined) db.is_active = service.isActive;
         if (service.createdBy !== undefined) db.created_by = service.createdBy;
         if (service.updatedBy !== undefined) db.updated_by = service.updatedBy;
@@ -2226,12 +2272,16 @@ export class SupabaseProvider implements IDataProvider {
             depositStatus: db.deposit_status || 'none',
             depositReference: db.deposit_reference || undefined,
             termsAcceptedAt: db.terms_accepted_at ? new Date(db.terms_accepted_at) : undefined,
+            locale: db.locale || undefined,
+            smsOptIn: db.sms_opt_in === true,
+            reminderSentAt: db.reminder_sent_at ? new Date(db.reminder_sent_at) : undefined,
             // These come from joined queries
             serviceIds: db.booking_services?.map((bs: any) => bs.service_id) || [],
             workerIds: db.booking_workers?.map((bw: BookingWorkerRow) => bw.worker_id) || [],
             primaryWorkerId: db.booking_workers?.find((bw: BookingWorkerRow) => bw.is_primary)?.worker_id
                 ?? db.booking_workers?.[0]?.worker_id
                 ?? undefined,
+            workerShares: workerSharesFromRows(db.booking_workers),
             addonIds: db.booking_addons?.map((ba: BookingAddonRow) => ba.addon_id) || [],
             addons: db.booking_addons?.map((ba: BookingAddonRow) => ({
                 bookingId: db.id,

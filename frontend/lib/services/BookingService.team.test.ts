@@ -37,9 +37,13 @@ describe('BookingService team (shared bookings)', () => {
             addServiceToBooking: vi.fn(),
             removeServiceFromBooking: vi.fn(),
             getBookingServices: vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]),
+            getService: vi.fn().mockResolvedValue(null),
             createBooking: vi.fn().mockImplementation(async (data) => ({ id: 42, ...data })),
             updateBooking: vi.fn().mockImplementation(async (id, data) => ({ id, ...data })),
             createInteractionHistory: vi.fn(),
+            // The salon is open late: a 10-hour braiding session fits the stylists' day
+            getSalonSettings: vi.fn().mockResolvedValue({ openingHours: [{ day: 'tuesday', isOpen: true, openTime: '08:00', closeTime: '20:00' }, { day: 'wednesday', isOpen: true, openTime: '08:00', closeTime: '20:00' }] }),
+            getWorkerTimeOffs: vi.fn().mockResolvedValue([]),
         };
         (DataProviderFactory.create as ReturnType<typeof vi.fn>).mockReturnValue(mockProvider);
         service = new BookingService();

@@ -3,7 +3,22 @@
  */
 
 import { z } from 'zod';
-import { nameSchema, salonIdSchema, nonNegativeNumberSchema, positiveIntSchema } from './base.schemas';
+import { nameSchema, salonIdSchema, nonNegativeNumberSchema, positiveIntSchema, isoDateSchema } from './base.schemas';
+
+/** Cover photo: an uploaded file URL, a pasted link, or a data URI in local demo mode. Empty clears it. */
+export const serviceImageSchema = z.string().trim().refine(
+    (val) => val === '' || /^(https?:\/\/|\/|data:image\/)/i.test(val),
+    { message: 'Photo must be an image link (https://...)' }
+);
+
+/** Period during which a service cannot be booked */
+export const ServiceUnavailabilitySchema = z.object({
+    startDate: isoDateSchema,
+    endDate: isoDateSchema,
+    reason: z.string().trim().max(200, 'Reason must be at most 200 characters').optional(),
+}).refine(period => period.endDate >= period.startDate, { message: 'The end date must be on or after the start date' });
+
+export const serviceUnavailablePeriodsSchema = z.array(ServiceUnavailabilitySchema).max(24, 'At most 24 periods per service');
 
 /** Service create */
 export const ServiceCreateSchema = z.object({
@@ -14,6 +29,8 @@ export const ServiceCreateSchema = z.object({
     price: nonNegativeNumberSchema,
     duration: positiveIntSchema,
     icon: z.string().optional(),
+    imageUrl: serviceImageSchema.optional(),
+    unavailablePeriods: serviceUnavailablePeriodsSchema.optional(),
     isActive: z.boolean().default(true),
 });
 
@@ -25,6 +42,8 @@ export const ServiceUpdateSchema = z.object({
     price: nonNegativeNumberSchema.optional(),
     duration: positiveIntSchema.optional(),
     icon: z.string().optional(),
+    imageUrl: serviceImageSchema.optional(),
+    unavailablePeriods: serviceUnavailablePeriodsSchema.optional(),
     isActive: z.boolean().optional(),
 });
 

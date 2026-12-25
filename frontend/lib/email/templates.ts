@@ -54,6 +54,10 @@ const i18n: Record<EmailLocale, Record<string, string>> = {
         waitlistReceivedSubject: "You are on the waitlist at {{salonName}} for {{date}}",
         waitlistReceivedTitle: "Waitlist request received",
         waitlistReceivedBody: "Hi {{clientFirstName}},<br><br>No slot was left on {{date}} at <strong>{{salonName}}</strong>. We added you to the waitlist and will contact you if a slot opens up.",
+        bookingReminderSubject: "Reminder: your appointment at {{salonName}} on {{date}} at {{time}}",
+        bookingReminderTitle: "Appointment reminder",
+        bookingReminderBody: "Hi {{clientFirstName}},<br><br>This is a reminder of your appointment at <strong>{{salonName}}</strong>. We look forward to seeing you!",
+        bookingTermsTitle: "Before you come",
         bookingDetailDate: "Date",
         bookingDetailTime: "Time",
         bookingDetailServices: "Services",
@@ -109,6 +113,10 @@ const i18n: Record<EmailLocale, Record<string, string>> = {
         waitlistReceivedSubject: "Vous êtes sur la liste d'attente de {{salonName}} pour le {{date}}",
         waitlistReceivedTitle: "Demande de liste d'attente reçue",
         waitlistReceivedBody: "Bonjour {{clientFirstName}},<br><br>Aucun créneau n'était disponible le {{date}} chez <strong>{{salonName}}</strong>. Nous vous avons ajouté(e) à la liste d'attente et vous contacterons si une place se libère.",
+        bookingReminderSubject: "Rappel : votre rendez-vous chez {{salonName}} le {{date}} à {{time}}",
+        bookingReminderTitle: "Rappel de rendez-vous",
+        bookingReminderBody: "Bonjour {{clientFirstName}},<br><br>Nous vous rappelons votre rendez-vous chez <strong>{{salonName}}</strong>. À très bientôt !",
+        bookingTermsTitle: "Avant de venir",
         bookingDetailDate: "Date",
         bookingDetailTime: "Heure",
         bookingDetailServices: "Prestations",
@@ -164,6 +172,10 @@ const i18n: Record<EmailLocale, Record<string, string>> = {
         waitlistReceivedSubject: "Estás en la lista de espera de {{salonName}} para el {{date}}",
         waitlistReceivedTitle: "Solicitud de lista de espera recibida",
         waitlistReceivedBody: "Hola {{clientFirstName}},<br><br>No quedaba ningún hueco el {{date}} en <strong>{{salonName}}</strong>. Te hemos añadido a la lista de espera y te contactaremos si se libera un hueco.",
+        bookingReminderSubject: "Recordatorio: tu cita en {{salonName}} el {{date}} a las {{time}}",
+        bookingReminderTitle: "Recordatorio de cita",
+        bookingReminderBody: "Hola {{clientFirstName}},<br><br>Te recordamos tu cita en <strong>{{salonName}}</strong>. ¡Te esperamos!",
+        bookingTermsTitle: "Antes de venir",
         bookingDetailDate: "Fecha",
         bookingDetailTime: "Hora",
         bookingDetailServices: "Servicios",
@@ -294,13 +306,14 @@ function renderGenericEmail(params: Record<string, string | number | boolean>, l
 
 // ─── Booking e-mails (public booking page) ───────────────────────────────────
 
-type BookingTemplateKind = "received" | "confirmed" | "cancelled" | "rescheduled" | "newSalon" | "waitlist";
+type BookingTemplateKind = "received" | "confirmed" | "cancelled" | "rescheduled" | "reminder" | "newSalon" | "waitlist";
 
 const BOOKING_KEYS: Record<BookingTemplateKind, { subject: string; title: string; body: string }> = {
     received: { subject: "bookingReceivedSubject", title: "bookingReceivedTitle", body: "bookingReceivedBody" },
     confirmed: { subject: "bookingConfirmedSubject", title: "bookingConfirmedTitle", body: "bookingConfirmedBody" },
     cancelled: { subject: "bookingCancelledSubject", title: "bookingCancelledTitle", body: "bookingCancelledBody" },
     rescheduled: { subject: "bookingRescheduledSubject", title: "bookingRescheduledTitle", body: "bookingRescheduledBody" },
+    reminder: { subject: "bookingReminderSubject", title: "bookingReminderTitle", body: "bookingReminderBody" },
     newSalon: { subject: "bookingNewSalonSubject", title: "bookingNewSalonTitle", body: "bookingNewSalonBody" },
     waitlist: { subject: "waitlistReceivedSubject", title: "waitlistReceivedTitle", body: "waitlistReceivedBody" },
 };
@@ -330,7 +343,9 @@ function renderBookingEmail(kind: BookingTemplateKind): TemplateRenderer {
         const subject = t(locale, keys.subject, safe);
         const body = t(locale, keys.body, safe);
 
-        const depositLine = params.depositAmount && Number(params.depositAmount) > 0
+        // The amount arrives already formatted ("$67.50"): empty or zero means no deposit
+        const hasDeposit = params.depositAmount !== undefined && params.depositAmount !== "" && params.depositAmount !== false && Number(params.depositAmount) !== 0;
+        const depositLine = hasDeposit
             ? `${params.depositAmount}${params.depositState ? ` (${t(locale, `bookingDetailDeposit${String(params.depositState)}`)})` : ""}`
             : undefined;
 
@@ -347,6 +362,11 @@ function renderBookingEmail(kind: BookingTemplateKind): TemplateRenderer {
         ]);
 
         const notes = params.notes ? `<p style="margin-top:16px;padding:12px;background:#F9FAFB;border-radius:8px;font-size:14px;">${escapeHtml(String(params.notes))}</p>` : "";
+        // Salon booking terms (one per line), repeated in the reminder so the client arrives prepared
+        const termLines = kind === "reminder" && params.terms ? String(params.terms).split("\n").map(line => line.trim()).filter(Boolean) : [];
+        const terms = termLines.length > 0
+            ? `<div style="margin-top:20px;"><p style="margin:0 0 8px;font-weight:600;color:#111827;font-size:14px;">${t(locale, "bookingTermsTitle")}</p><ul style="margin:0;padding-left:20px;color:#374151;font-size:14px;line-height:1.5;">${termLines.map(line => `<li style="margin-bottom:4px;">${escapeHtml(line)}</li>`).join("")}</ul></div>`
+            : "";
         const hint = kind !== "newSalon" && kind !== "cancelled" && params.manageUrl && params.policyHours !== undefined
             ? `<p style="color:#6B7280;font-size:13px;margin-top:24px;">${t(locale, "bookingManageHint", safe)}</p>`
             : "";
@@ -356,7 +376,7 @@ function renderBookingEmail(kind: BookingTemplateKind): TemplateRenderer {
         else if (params.checkoutUrl) cta = { text: t(locale, "bookingDepositCta"), url: String(params.checkoutUrl) };
         else if (kind !== "cancelled" && kind !== "waitlist" && params.manageUrl) cta = { text: t(locale, "bookingManageCta"), url: String(params.manageUrl) };
 
-        const htmlContent = wrapInLayout(t(locale, keys.title), `${body}${details}${notes}${hint}`, cta, t(locale, "footer", safe));
+        const htmlContent = wrapInLayout(t(locale, keys.title), `${body}${details}${notes}${terms}${hint}`, cta, t(locale, "footer", safe));
         return { subject, htmlContent };
     };
 }
@@ -375,6 +395,7 @@ const TEMPLATES: Record<string, TemplateRenderer> = {
     "booking-confirmed": renderBookingEmail("confirmed"),
     "booking-cancelled": renderBookingEmail("cancelled"),
     "booking-rescheduled": renderBookingEmail("rescheduled"),
+    "booking-reminder": renderBookingEmail("reminder"),
     "booking-new-salon": renderBookingEmail("newSalon"),
     "waitlist-received": renderBookingEmail("waitlist"),
 };

@@ -130,7 +130,7 @@ frontend/
 `booking_workers`, `incomes`, `income_worker_shares`, `income_services`, `income_products`,
 `expense_categories`, `expenses`, `reviews`, `interaction_history`, `salon_comments`.
 Migrations complémentaires dans `frontend/supabase/migrations/` (notifications, paie, historique de paiements, préférences de notification, auth_id).
-Réservation V2 (2026-10 → 2026-12, voir `docs/booking/`) : `service_addons`, `service_addon_links`, `booking_addons` (extras avec prix et durée), colonnes d'acompte et de mentions sur `bookings` / `salon_settings`, `booking_workers.is_primary` (prestation partagée), `bookings.manage_token` (lien de gestion cliente), `salon_settings.cancellation_hours`, `booking_waitlist` (liste d'attente). Page publique par salon `/book/<slug>` servie par `app/api/public/` avec la clé service, e-mails Brevo et limitation de débit (`frontend/lib/public-booking/`). Planning styliste alimenté par les réservations (`lib/domain/rules/scheduleRules.ts`, `ScheduleService`) : `app/team/schedules` (manager) et `app/team/my-schedule` (styliste), notification in-app à l'ajout d'une styliste sur un rendez-vous. Horaires hebdomadaires par styliste (`workers.weekly_schedule`) et congés (`worker_time_off`, `TimeOffService`, demande styliste → décision manager) pris en compte par le planning et par les disponibilités de la page publique (`computeAvailability.workerHours`).
+Réservation V2 (2026-10 → 2026-12, voir `docs/booking/`) : `service_addons`, `service_addon_links`, `booking_addons` (extras avec prix et durée), colonnes d'acompte et de mentions sur `bookings` / `salon_settings`, `booking_workers.is_primary` (prestation partagée), `bookings.manage_token` (lien de gestion cliente), `salon_settings.cancellation_hours`, `booking_waitlist` (liste d'attente). Page publique par salon `/book/<slug>` servie par `app/api/public/` avec la clé service, e-mails Brevo et limitation de débit (`frontend/lib/public-booking/`). Planning styliste alimenté par les réservations (`lib/domain/rules/scheduleRules.ts`, `ScheduleService`) : `app/team/schedules` (manager) et `app/team/my-schedule` (styliste), notification in-app à l'ajout d'une styliste sur un rendez-vous. Horaires hebdomadaires par styliste (`workers.weekly_schedule`) et congés (`worker_time_off`, `TimeOffService`, demande styliste → décision manager) pris en compte par le planning et par les disponibilités de la page publique (`computeAvailability.workerHours`). Lot 4b et répartition (2026-12-20) : photo par prestation et catalogue public par catégories (`services.image_url`, `lib/domain/rules/catalogRules.ts`), prestation en pause sur une période (`services.unavailable_periods`, `serviceAvailabilityRules.ts`, refus côté serveur et dans `BookingService`), répartition du revenu d'une prestation partagée (`booking_workers.share_pct`, `revenueSplitRules.ts`, reprise dans le revenu), rappels de rendez-vous par e-mail et SMS (`bookings.locale` / `sms_opt_in` / `reminder_sent_at`, `salon_settings.reminder_hours_before`, `lib/public-booking/reminders.ts`, `lib/sms/service.ts`, route `/api/cron/booking-reminders` protégée par `CRON_SECRET`, voir [ADR 002](docs/adr/002-booking-reminders.md)). Horaires et congés côté salon (2026-12-21) : la réservation par le salon (`/appointments/book`) propose ses créneaux via `AvailabilityService` (même règle que la page publique) et `BookingService` refuse un créneau hors des heures d'une styliste ou pendant un congé (`scheduleRules.workingIssuesAt`).
 
 ---
 
@@ -275,6 +275,7 @@ Pipeline GitHub Actions complet, documenté dans [docs/CI_CD.md](docs/CI_CD.md) 
 - `CI` : ESLint en mode ratchet (`.lint-baseline.json`, la dette ne peut que baisser), `tsc` strict (0 erreur), Vitest, `next build`, Playwright sur le build de production.
 - `Deploy` : Vercel preview à chaque CI verte sur `develop`, production sur `main` (environment GitHub avec approbation).
 - `Database migrations` : application manuelle et traçée (`public.schema_migrations`) des fichiers `frontend/supabase/migrations/*.sql`.
+- `Booking reminders` (2026-12-20) : appel horaire de `/api/cron/booking-reminders` sur l'application en production (rappels de rendez-vous), inactif tant que `CRON_SECRET` et `APP_BASE_URL` ne sont pas configurés.
 
 ### Prochaines étapes recommandées
 1. Tests E2E des parcours critiques restants (login, income, billing)
@@ -313,6 +314,6 @@ Pipeline GitHub Actions complet, documenté dans [docs/CI_CD.md](docs/CI_CD.md) 
 
 ---
 
-**Dernière mise à jour** : 2026-12-19
+**Dernière mise à jour** : 2026-12-20
 **Version applicative** : 1.2.0
 **Statut** : Consolidation (tests, CI, déploiement)

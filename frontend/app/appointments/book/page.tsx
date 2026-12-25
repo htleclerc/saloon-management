@@ -5,16 +5,21 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
-import { ArrowLeft, ArrowRight, Calendar, Clock, User, Check, X, Plus, Search, Scissors, Heart, AlertCircle, HelpCircle, ChevronRight, Layers } from "lucide-react";
+import { ArrowLeft, ArrowRight, Calendar, Clock, User, Check, X, Plus, Search, Scissors, Heart, AlertCircle, HelpCircle, ChevronRight, Layers, Loader2 } from "lucide-react";
 
 // Local services array removed in favor of ServiceProvider
-import { serviceService, salonService, workerService, clientService } from "@/lib/services";
+import { serviceService, salonService, workerService, clientService, availabilityService } from "@/lib/services";
+import type { AvailabilitySlot } from "@/lib/domain/rules/availabilityRules";
+import type { WorkerDayHours } from "@/lib/domain/rules/scheduleRules";
 import type { Salon, SalonWorker, Client, ServiceAddon, SalonSettings, Booking } from "@/types";
 import { calculateBookingTotals, calculateDeposit, formatDurationMinutes } from "@/lib/domain/rules/pricingRules";
 import ServiceAddonPicker from "@/components/services/ServiceAddonPicker";
 import { bookingService } from "@/lib/services";
 import { useDataMode } from "@/context/DataModeProvider";
 import { requestDepositCheckout } from "@/lib/payment/depositClient";
+
+/** Grid shown when the availability service cannot answer */
+const FALLBACK_TIMES = ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "17:00", "17:30"];
 
 interface DisplayWorker extends SalonWorker {
     rating: number;
@@ -39,7 +44,7 @@ function BookAppointmentContent() {
     const { t, language } = useTranslation();
     const { user, isClient, isSuperAdmin, isOwner, isManager, isWorker } = useAuth();
     const isAdmin = isSuperAdmin || isOwner || isManager;
-    const { getAvailableSlots, addBooking, updateBooking, bookings } = useBooking();
+    const { addBooking, updateBooking, bookings } = useBooking();
     const { handleReadOnlyClick } = useReadOnlyGuard();
     const { format: formatCurrency } = useCurrency();
     const router = useRouter();
@@ -230,6 +235,72 @@ function BookAppointmentContent() {
 
     // Salon booking rules (deposit, terms) for the selected salon
     const selectedSalonId = selectedSalon?.id ? Number(selectedSalon.id) : 0;
+
+    // Free start times of the chosen date: salon hours, stylist hours and time off, existing bookings
+    const editingId = searchParams.get("edit");
+    const selectedWorkerKey = selectedWorkers.map(w => w.id).join(',');
+    const [daySlots, setDaySlots] = useState<AvailabilitySlot[]>([]);
+    const [dayWorkerHours, setDayWorkerHours] = useState<Record<number, WorkerDayHours>>({});
+    const [dayClosed, setDayClosed] = useState(false);
+    const [slotsLoading, setSlotsLoading] = useState(false);
+    useEffect(() => {
+        if (step !== 4 || !selectedDate) return;
+        const salonId = Number(selectedSalon?.id || urlSalonId || 1);
+        let cancelled = false;
+        setSlotsLoading(true);
+        availabilityService.getDaySlots(salonId, {
+            date: selectedDate,
+            duration: bookingDuration,
+            workerIds: selectedWorkerKey ? selectedWorkerKey.split(',').map(Number) : [],
+            excludeBookingId: editingId ? parseInt(editingId) : undefined,
+            now: new Date(),
+        }).then(result => {
+            if (cancelled) return;
+            setDaySlots(result.slots);
+            setDayWorkerHours(result.workerHours);
+            setDayClosed(result.closed);
+        }).catch(err => {
+            console.error("Failed to load availability", err);
+            if (cancelled) return;
+            // Degraded mode: the classic grid, every time open
+            setDaySlots(FALLBACK_TIMES.map(time => ({ time, available: true, freeWorkerIds: [] })));
+            setDayWorkerHours({});
+            setDayClosed(false);
+        }).finally(() => {
+            if (!cancelled) setSlotsLoading(false);
+        });
+        return () => { cancelled = true; };
+    }, [step, selectedDate, bookingDuration, selectedWorkerKey, selectedSalon?.id, urlSalonId, editingId]);
+
+    // A time picked earlier that is no longer free is dropped (the slot of the booking being edited stays)
+    useEffect(() => {
+        if (slotsLoading || !selectedTime || daySlots.length === 0) return;
+        const keepsOwnSlot = isEditMode && initialBooking && initialBooking.date === selectedDate && initialBooking.time === selectedTime;
+        if (!keepsOwnSlot && !daySlots.some(s => s.time === selectedTime && s.available)) setSelectedTime("");
+    }, [daySlots, slotsLoading, selectedTime, selectedDate, isEditMode, initialBooking]);
+
+    const stylistHoursNotes = useMemo(() => selectedWorkers.flatMap((w: DisplayWorker) => {
+        const hours = dayWorkerHours[w.id];
+        if (!hours) return [];
+        if (!hours.active) {
+            const reason = hours.timeOff?.reason;
+            const text = reason
+                ? t('booking.scheduleSelection.stylistOffReason', { name: w.name, reason })
+                : t('booking.scheduleSelection.stylistOff', { name: w.name });
+            return [{ id: w.id, off: true, text }];
+        }
+        return [{ id: w.id, off: false, text: t('booking.scheduleSelection.stylistHours', { name: w.name, start: hours.start, end: hours.end }) }];
+    }), [selectedWorkers, dayWorkerHours, t]);
+
+    const slotGroups = useMemo(() => {
+        const hourOf = (time: string) => Number(time.split(':')[0]);
+        return [
+            { key: 'morning', icon: '🌅', label: t('booking.scheduleSelection.morning'), slots: daySlots.filter(s => hourOf(s.time) < 12) },
+            { key: 'afternoon', icon: '☀️', label: t('booking.scheduleSelection.afternoon'), slots: daySlots.filter(s => hourOf(s.time) >= 12 && hourOf(s.time) < 18) },
+            { key: 'evening', icon: '🌙', label: t('booking.scheduleSelection.evening'), slots: daySlots.filter(s => hourOf(s.time) >= 18) },
+        ].filter(g => g.slots.length > 0);
+    }, [daySlots, t]);
+    const hasFreeSlot = daySlots.some(s => s.available);
     useEffect(() => {
         let cancelled = false;
         const load = selectedSalonId
@@ -448,6 +519,25 @@ function BookAppointmentContent() {
         }
     }, [searchParams, bookings, isEditMode]);
 
+    // Edit mode: the team and the services load after the salon is known; pick them once they arrive
+    useEffect(() => {
+        if (!isEditMode || !initialBooking) return;
+        const teamIds: number[] = initialBooking.workerIds || [];
+        if (selectedWorkers.length === 0 && workers.length > 0 && teamIds.length > 0) {
+            const team = workers.filter(w => teamIds.includes(w.id));
+            if (team.length > 0) {
+                setSelectedWorkers(team);
+                setAnyProfessional(false);
+            }
+        }
+        const serviceIds: number[] = initialBooking.serviceIds || [];
+        if (selectedServices.length === 0 && services.length > 0 && serviceIds.length > 0) {
+            const picked = services.filter(s => serviceIds.includes(s.id));
+            if (picked.length > 0) setSelectedServices(picked);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isEditMode, initialBooking, workers, services]);
+
     // Update client info if user changes
     useEffect(() => {
         if (user) {
@@ -495,6 +585,7 @@ function BookAppointmentContent() {
         if (isEditMode) {
             const editId = searchParams.get("edit");
             if (editId) {
+                setIsSubmitting(true);
                 updateBooking(parseInt(editId), {
                     salonId: Number(selectedSalon?.id || urlSalonId || 1),
                     clientId: clientInfo.selectedClientId !== null ? clientInfo.selectedClientId : undefined,
@@ -505,9 +596,16 @@ function BookAppointmentContent() {
                     date: selectedDate,
                     time: selectedTime,
                     duration: totalDuration,
-                });
-                showToast(t("common.success"), t("booking.updateSuccess"), "success");
+                }).then(result => {
+                    if (result.ok) {
+                        showToast(t("common.success"), t("booking.updateSuccess"), "success");
+                        router.push("/appointments");
+                    } else {
+                        showToast(t("common.error"), result.error || t("common.updateError"), "error");
+                    }
+                }).finally(() => setIsSubmitting(false));
             }
+            return;
         } else {
             const processBooking = async () => {
                 let clientId = clientInfo.selectedClientId !== null
@@ -592,6 +690,8 @@ function BookAppointmentContent() {
             date: selectedDate,
             time: selectedTime,
             duration: totalDuration,
+        }).then(result => {
+            if (!result.ok) showToast(t("common.error"), result.error || t("common.updateError"), "error");
         });
 
         // After individual update, go back to summary
@@ -937,7 +1037,9 @@ function BookAppointmentContent() {
                                                 <Heart className="w-5 h-5 fill-current" />
                                             </div>
                                         )}
-                                        <div className="text-3xl mb-4">{service.image || "✂️"}</div>
+                                        {service.imageUrl
+                                            ? <img src={service.imageUrl} alt="" loading="lazy" className="w-full h-28 object-cover rounded-lg mb-4" />
+                                            : <div className="text-3xl mb-4">{service.image || "✂️"}</div>}
                                         <div className="flex items-center gap-2 mb-2">
                                             <h3 className="text-lg font-bold text-gray-900 line-clamp-1">{service.name}</h3>
                                             {isFavorite && <span className="text-[10px] bg-secondary-light text-color-secondary px-1.5 py-0.5 rounded-full font-bold uppercase">Fav</span>}
@@ -1130,49 +1232,63 @@ function BookAppointmentContent() {
 
                             {/* Time Slots */}
                             <div>
-                                <div className="space-y-6">
-                                    {/* Morning */}
-                                    <div>
-                                        <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-2">
-                                            <span>🌅</span> {t('booking.scheduleSelection.morning')}
-                                        </h3>
-                                        <div className="grid grid-cols-4 gap-2">
-                                            {["09:00", "09:30", "10:00", "10:30", "11:00", "11:30"].map(time => (
-                                                <button
-                                                    key={time}
-                                                    onClick={() => setSelectedTime(time)}
-                                                    className={`py-2 px-1 rounded-lg text-sm font-bold transition-all ${selectedTime === time
-                                                        ? 'bg-[var(--color-primary)] text-white shadow-md'
-                                                        : 'bg-white border border-gray-200 hover:border-[var(--color-primary)] text-gray-700'
-                                                        }`}
-                                                >
-                                                    {time}
-                                                </button>
-                                            ))}
-                                        </div>
+                                {stylistHoursNotes.length > 0 && (
+                                    <ul className="mb-4 space-y-1 text-sm" data-testid="stylist-hours">
+                                        {stylistHoursNotes.map(note => (
+                                            <li
+                                                key={note.id}
+                                                className={note.off
+                                                    ? 'text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-medium'
+                                                    : 'text-gray-600'}
+                                            >
+                                                {note.text}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                {slotsLoading ? (
+                                    <p className="flex items-center gap-2 text-sm text-gray-500" role="status">
+                                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> {t('common.loading')}
+                                    </p>
+                                ) : dayClosed ? (
+                                    <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3" role="status" data-testid="salon-closed">
+                                        {t('booking.scheduleSelection.closed')}
+                                    </p>
+                                ) : !hasFreeSlot ? (
+                                    <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3" role="status" data-testid="no-slots">
+                                        {t('booking.scheduleSelection.noSlots')}
+                                    </p>
+                                ) : (
+                                    <div className="space-y-6">
+                                        {slotGroups.map(group => (
+                                            <div key={group.key}>
+                                                <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-2">
+                                                    <span aria-hidden="true">{group.icon}</span> {group.label}
+                                                </h3>
+                                                <div className="grid grid-cols-4 gap-2">
+                                                    {group.slots.map(slot => (
+                                                        <button
+                                                            key={slot.time}
+                                                            type="button"
+                                                            disabled={!slot.available}
+                                                            aria-pressed={selectedTime === slot.time}
+                                                            title={slot.available ? undefined : t('booking.scheduleSelection.slotUnavailable')}
+                                                            onClick={() => setSelectedTime(slot.time)}
+                                                            className={`py-2 px-1 rounded-lg text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2 ${selectedTime === slot.time
+                                                                ? 'bg-[var(--color-primary)] text-white shadow-md'
+                                                                : slot.available
+                                                                    ? 'bg-white border border-gray-200 hover:border-[var(--color-primary)] text-gray-700'
+                                                                    : 'bg-gray-100 border border-dashed border-gray-300 text-gray-500 line-through cursor-not-allowed'
+                                                                }`}
+                                                        >
+                                                            {slot.time}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        ))}
                                     </div>
-
-                                    {/* Afternoon */}
-                                    <div>
-                                        <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-2">
-                                            <span>☀️</span> {t('booking.scheduleSelection.afternoon')}
-                                        </h3>
-                                        <div className="grid grid-cols-4 gap-2">
-                                            {["14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "17:00", "17:30"].map(time => (
-                                                <button
-                                                    key={time}
-                                                    onClick={() => setSelectedTime(time)}
-                                                    className={`py-2 px-1 rounded-lg text-sm font-bold transition-all ${selectedTime === time
-                                                        ? 'bg-[var(--color-primary)] text-white shadow-md'
-                                                        : 'bg-white border border-gray-200 hover:border-[var(--color-primary)] text-gray-700'
-                                                        }`}
-                                                >
-                                                    {time}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
-                                </div>
+                                )}
                             </div>
                         </div>
                     </Card>

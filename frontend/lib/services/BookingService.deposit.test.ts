@@ -66,8 +66,8 @@ describe('BookingService deposit', () => {
         await service.create({ ...baseData, collectDeposit: true, totalPrice: 300 });
         const payload = mockProvider.createBooking.mock.calls[0][0];
         expect(payload.totalPrice).toBe(300);
+        // The catalog price (270) is not used: the caller's total wins
         expect(payload.depositAmount).toBe(75);
-        expect(mockProvider.getService).not.toHaveBeenCalled();
     });
 
     it('does not require a deposit when the salon rule is none', async () => {

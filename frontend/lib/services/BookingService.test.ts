@@ -36,6 +36,7 @@ describe('BookingService', () => {
             addServiceToBooking: vi.fn(),
             getBookingWorkers: vi.fn(),
             getBookingServices: vi.fn(),
+            getService: vi.fn().mockResolvedValue(null),
             getInteractionHistory: vi.fn(),
             getComments: vi.fn(),
             createInteractionHistory: vi.fn(),

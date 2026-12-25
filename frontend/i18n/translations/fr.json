@@ -942,7 +942,22 @@
       "updated": "Équipe mise à jour",
       "busyHint": "Une styliste déjà réservée sur ce créneau ne peut pas être ajoutée."
     },
-    "waitlist": "Liste d'attente"
+    "waitlist": "Liste d'attente",
+    "split": {
+      "title": "Répartition du revenu",
+      "edit": "Modifier la répartition",
+      "defaultHint": "Parts égales par défaut. La répartition est reprise à la saisie du revenu.",
+      "customHint": "Répartition fixée par le manager. Elle est reprise à la saisie du revenu.",
+      "equal": "Parts égales",
+      "byHours": "Au prorata des heures",
+      "hoursHint": "Saisissez les heures travaillées par chaque styliste : les pourcentages suivent.",
+      "hoursUnit": "h",
+      "hoursOf": "Heures travaillées par {{name}}",
+      "shareOf": "Part de {{name}} en pourcentage",
+      "total": "Total : {{total}} %",
+      "mustBe100": "le total des parts doit faire 100 %",
+      "updated": "Répartition du revenu enregistrée"
+    }
   },
   "booking": {
     "title": "Réserver un rendez-vous",
@@ -1000,7 +1015,13 @@
       "morning": "Matin",
       "afternoon": "Après-midi",
       "evening": "Soirée",
-      "unavailable": "Indisponible"
+      "unavailable": "Indisponible",
+      "closed": "Le salon est fermé à cette date.",
+      "noSlots": "Aucun créneau libre à cette date pour les stylistes choisis. Choisissez une autre date ou un autre styliste.",
+      "slotUnavailable": "Créneau indisponible",
+      "stylistOff": "{{name}} est en congé à cette date.",
+      "stylistOffReason": "{{name}} est en congé à cette date ({{reason}}).",
+      "stylistHours": "{{name}} : travaille de {{start}} à {{end}}"
     },
     "summary": {
       "title": "Vérifiez votre réservation",
@@ -1042,7 +1063,10 @@
     "terms": {
       "title": "Avant de réserver, merci de confirmer :",
       "required": "Toutes les mentions doivent être acceptées pour continuer."
-    }
+    },
+    "createSuccess": "Rendez-vous enregistré.",
+    "updateSuccess": "Rendez-vous mis à jour.",
+    "clientCreateFailed": "Le client n'a pas pu être enregistré."
   },
   "calendar": {
     "title": "Calendrier Interactif",
@@ -1219,7 +1243,30 @@
     "archiveSuccess": "Prestation archivée",
     "editingId": "Modification de la prestation",
     "advancedDesc": "Détails complets, médias et extras",
-    "simpleDesc": "Nom, prix et durée uniquement"
+    "simpleDesc": "Nom, prix et durée uniquement",
+    "photo": {
+      "title": "Photo",
+      "subtitle": "Affichée aux clientes dans le catalogue de réservation. Une photo carrée ou en paysage du style terminé rend le mieux.",
+      "upload": "Importer une photo",
+      "change": "Changer la photo",
+      "uploading": "Envoi en cours...",
+      "remove": "Retirer",
+      "urlLabel": "Ou coller le lien d'une image",
+      "invalidType": "Seules les photos PNG, JPEG et WebP sont acceptées",
+      "tooLarge": "La photo doit faire moins de 8 Mo",
+      "uploadError": "La photo n'a pas pu être envoyée. Réessayez ou collez le lien d'une image."
+    },
+    "unavailability": {
+      "title": "Périodes d'indisponibilité",
+      "subtitle": "Mettez cette prestation en pause sur une période (saison, formation, mèches en rupture). Les clientes ne peuvent pas la réserver à ces dates ; les autres prestations restent ouvertes.",
+      "empty": "Aucune fermeture prévue : la prestation est réservable toute l'année.",
+      "from": "Du",
+      "to": "Au (inclus)",
+      "reason": "Motif (équipe uniquement)",
+      "reasonPlaceholder": "ex. Semaine de formation",
+      "add": "Ajouter une période",
+      "remove": "Supprimer cette période"
+    }
   },
   "expenses": {
     "title": "Dépenses",
@@ -2387,6 +2434,16 @@
         "copied": "Lien copié",
         "open": "Ouvrir la page",
         "qrHint": "Scannez pour ouvrir la page de réservation"
+      },
+      "reminders": {
+        "title": "Rappels de rendez-vous",
+        "subtitle": "Les clientes reçoivent un rappel avec le détail du rendez-vous, vos conditions de réservation et leur lien pour déplacer ou annuler.",
+        "delay": "Envoyer le rappel",
+        "hoursBefore": "{{hours}} heures avant",
+        "delayHint": "Envoyé une seule fois par rendez-vous, par e-mail quand la cliente a donné une adresse.",
+        "sms": "Rappeler aussi par SMS",
+        "smsOn": "La page de réservation demande à chaque cliente si elle souhaite un rappel par SMS. Seules celles qui acceptent en reçoivent un.",
+        "smsOff": "Les rappels partent uniquement par e-mail."
       }
     },
     "tips": {
@@ -2634,7 +2691,23 @@
       },
       "bookAgain": "Prendre un nouveau rendez-vous",
       "callSalon": "Appeler le salon"
-    }
+    },
+    "chooseCategory": "Choisissez une catégorie",
+    "allCategories": "Toutes les catégories",
+    "showAll": "Voir toutes les prestations",
+    "searchPlaceholder": "Rechercher une prestation",
+    "noSearchResult": "Aucune prestation ne correspond à votre recherche.",
+    "servicesCount": "{{count}} prestation(s)",
+    "fromPrice": "à partir de {{price}}",
+    "readMore": "Lire la suite",
+    "readLess": "Réduire",
+    "serviceClosed": "{{service}} n'est pas disponible du {{from}} au {{to}}.",
+    "serviceClosedDay": "{{service}} n'est pas disponible le {{date}}.",
+    "serviceClosedNext": "Voir les disponibilités à partir du {{date}}",
+    "servicePaused": "Non disponible du {{from}} au {{to}}",
+    "servicePausedDay": "Non disponible le {{date}}",
+    "smsOptIn": "Recevoir un rappel par SMS avant mon rendez-vous",
+    "smsOptInHint": "Un seul SMS au numéro indiqué ci-dessus. Des frais d'opérateur peuvent s'appliquer."
   },
   "waitlist": {
     "title": "Liste d'attente",

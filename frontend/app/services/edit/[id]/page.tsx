@@ -77,6 +77,8 @@ function EditServiceContent() {
                 price: data.price,
                 duration: data.duration,
                 categoryId: data.categoryId,
+                imageUrl: data.image,
+                unavailablePeriods: data.unavailablePeriods,
                 isActive: data.isActive,
             });
             await serviceService.setAddonsForService(service.id, data.addonIds);
@@ -148,8 +150,9 @@ function EditServiceContent() {
                             duration: Number(service.duration),
                             categoryId: service.categoryId,
                             isActive: service.isActive,
-                            gallery: [],
+                            image: service.imageUrl || "",
                             addonIds: linkedAddonIds,
+                            unavailablePeriods: service.unavailablePeriods || [],
                         }}
                         mode={mode}
                         categories={categories}

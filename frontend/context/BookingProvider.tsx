@@ -13,7 +13,8 @@ interface BookingContextType {
     updateBookingStatus: (id: number, status: BookingStatus, comment?: string) => Promise<void>;
     updateBookingWorkers: (id: number, workerIds: number[]) => Promise<void>;
     cancelBooking: (id: number, reason?: string) => Promise<void>;
-    updateBooking: (id: number, updates: Partial<Booking>) => Promise<void>;
+    /** Resolves with the error message when the update is refused (stylist off, outside hours...) */
+    updateBooking: (id: number, updates: Partial<Booking>) => Promise<{ ok: boolean; error?: string }>;
     approveReschedule: (id: number) => Promise<void>;
     rejectReschedule: (id: number, reason?: string) => Promise<void>;
     addComment: (id: number, text: string) => Promise<void>;
@@ -152,12 +153,14 @@ export function BookingProvider({ children }: { children: ReactNode }) {
         updateBookingStatus(id, 'Cancelled');
     };
 
-    const updateBooking = async (id: number, updates: Partial<Booking>) => {
+    const updateBooking = async (id: number, updates: Partial<Booking>): Promise<{ ok: boolean; error?: string }> => {
         try {
             await bookingService.update(id, updates);
             await loadBookings();
+            return { ok: true };
         } catch (error) {
             console.error("Failed to update booking", error);
+            return { ok: false, error: error instanceof Error ? error.message : undefined };
         }
     };
 

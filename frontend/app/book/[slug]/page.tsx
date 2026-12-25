@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { Calendar, Check, ChevronLeft, ChevronRight, Clock, Layers, MapPin, Phone, Scissors, User, Users, AlertCircle, CreditCard, CheckCircle2 } from "lucide-react";
+import { Calendar, CalendarOff, Check, ChevronLeft, ChevronRight, Clock, Layers, MapPin, Phone, Scissors, User, Users, AlertCircle, CreditCard, CheckCircle2 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { calculateBookingTotals, calculateDeposit, formatDurationMinutes } from "@/lib/domain/rules/pricingRules";
-import type { PublicSalonPayload, PublicService, PublicAddon, PublicBookingResult } from "@/lib/public-booking/server";
+import type { PublicSalonPayload, PublicService, PublicAddon, PublicBookingResult, PublicServiceClosure } from "@/lib/public-booking/server";
 import type { AvailabilitySlot } from "@/lib/domain/rules/availabilityRules";
+import PublicServiceCatalog from "@/components/booking/PublicServiceCatalog";
 
 type Step = 'services' | 'extras' | 'stylist' | 'schedule' | 'details' | 'done';
 
@@ -16,9 +17,11 @@ interface ClientForm {
     phone: string;
     email: string;
     notes: string;
+    /** Agrees to a reminder by text message (asked only when the salon sends some) */
+    smsOptIn: boolean;
 }
 
-const EMPTY_CLIENT: ClientForm = { firstName: '', lastName: '', phone: '', email: '', notes: '' };
+const EMPTY_CLIENT: ClientForm = { firstName: '', lastName: '', phone: '', email: '', notes: '', smsOptIn: false };
 
 const todayIso = (): string => {
     const d = new Date();
@@ -47,6 +50,8 @@ export default function PublicBookingPage() {
     const [date, setDate] = useState<string>(todayIso());
     const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
     const [slotsLoading, setSlotsLoading] = useState(false);
+    // Set when a selected service is closed on the chosen day (RG-B14)
+    const [closure, setClosure] = useState<PublicServiceClosure | null>(null);
     const [time, setTime] = useState<string>('');
     const [client, setClient] = useState<ClientForm>(EMPTY_CLIENT);
     const [acceptedTerms, setAcceptedTerms] = useState<boolean[]>([]);
@@ -101,6 +106,30 @@ export default function PublicBookingPage() {
         }
     }, [currency, language]);
 
+    // "2026-11-01" -> "November 1, 2026" in the visitor's language
+    const formatDay = useCallback((iso: string) => {
+        try {
+            return new Intl.DateTimeFormat(language === 'fr' ? 'fr-FR' : language === 'es' ? 'es-ES' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+        } catch {
+            return iso;
+        }
+    }, [language]);
+
+    // Upcoming closure of a service, announced on its card before the date step
+    const renderServiceNotice = useCallback((service: PublicService) => {
+        const horizon = addDaysIso(payload?.settings.bookingAdvanceDays ?? 0);
+        const period = (service.unavailablePeriods || []).find(p => p.endDate >= todayIso() && p.startDate <= horizon);
+        if (!period) return null;
+        return (
+            <span className="flex items-start gap-1.5 mt-2 text-xs font-semibold text-amber-800" data-testid={`service-notice-${service.id}`}>
+                <CalendarOff className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                {period.startDate === period.endDate
+                    ? t('publicBooking.servicePausedDay', { date: formatDay(period.startDate) })
+                    : t('publicBooking.servicePaused', { from: formatDay(period.startDate), to: formatDay(period.endDate) })}
+            </span>
+        );
+    }, [payload, t, formatDay]);
+
     const selectedServices = useMemo<PublicService[]>(
         () => (payload?.services || []).filter(s => selectedServiceIds.includes(s.id)),
         [payload, selectedServiceIds]
@@ -129,15 +158,18 @@ export default function PublicBookingPage() {
         try {
             const q = new URLSearchParams({ date: day, duration: String(totals.totalDuration) });
             if (selectedWorkerId) q.set('workerId', String(selectedWorkerId));
+            if (selectedServiceIds.length > 0) q.set('serviceIds', selectedServiceIds.join(','));
             const res = await fetch(`/api/public/salons/${encodeURIComponent(slug)}/availability?${q.toString()}`);
             const data = await res.json().catch(() => ({ slots: [] }));
-            setSlots(res.ok ? (data.slots as AvailabilitySlot[]) : []);
+            setSlots(res.ok ? ((data.slots as AvailabilitySlot[]) || []) : []);
+            setClosure(res.ok && data.closure ? (data.closure as PublicServiceClosure) : null);
         } catch {
             setSlots([]);
+            setClosure(null);
         } finally {
             setSlotsLoading(false);
         }
-    }, [payload, totals.totalDuration, selectedWorkerId, slug]);
+    }, [payload, totals.totalDuration, selectedWorkerId, selectedServiceIds, slug]);
 
     useEffect(() => {
         if (step === 'schedule') loadSlots(date);
@@ -183,6 +215,7 @@ export default function PublicBookingPage() {
                     client: { firstName: client.firstName, lastName: client.lastName, phone: client.phone, email: client.email || '' },
                     notes: client.notes || undefined,
                     locale: language,
+                    smsOptIn: payload.settings.smsReminders === true && client.smsOptIn,
                     termsAccepted: allTermsAccepted,
                 }),
             });
@@ -278,12 +311,6 @@ export default function PublicBookingPage() {
         );
     }
 
-    const categories = [...payload.categories].sort((a, b) => a.displayOrder - b.displayOrder);
-    const uncategorized = payload.services.filter(s => !s.categoryId || !categories.some(c => c.id === s.categoryId));
-    const groupedServices: { key: string; name: string; services: PublicService[] }[] = [
-        ...categories.map(c => ({ key: `c${c.id}`, name: c.name, services: payload.services.filter(s => s.categoryId === c.id) })).filter(g => g.services.length > 0),
-        ...(uncategorized.length > 0 ? [{ key: 'other', name: t('publicBooking.otherServices'), services: uncategorized }] : []),
-    ];
     const morning = slots.filter(s => Number(s.time.slice(0, 2)) < 12);
     const afternoon = slots.filter(s => Number(s.time.slice(0, 2)) >= 12);
     const selectedWorker = payload.workers.find(w => w.id === selectedWorkerId);
@@ -326,47 +353,20 @@ export default function PublicBookingPage() {
                     </ol>
                 )}
 
-                {/* Step: services */}
                 {submitError && (
                     <p className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700 flex items-center gap-2" role="alert" data-testid="submit-error"><AlertCircle className="w-4 h-4 shrink-0" /> {submitError}</p>
                 )}
 
+                {/* Step: services (categories first, then the services of the category) */}
                 {step === 'services' && (
-                    <section className="space-y-6" data-testid="step-services">
-                        <h2 className="text-lg font-bold text-gray-900">{t('publicBooking.selectServices')}</h2>
-                        {groupedServices.length === 0 && <p className="text-gray-500">{t('publicBooking.noServices')}</p>}
-                        {groupedServices.map(group => (
-                            <div key={group.key} className="space-y-2">
-                                <h3 className="text-xs font-black uppercase tracking-widest text-gray-400">{group.name}</h3>
-                                <div className="space-y-2">
-                                    {group.services.map(service => {
-                                        const selected = selectedServiceIds.includes(service.id);
-                                        return (
-                                            <button
-                                                key={service.id}
-                                                type="button"
-                                                onClick={() => toggleService(service.id)}
-                                                aria-pressed={selected}
-                                                className={`w-full text-left p-4 rounded-2xl border-2 bg-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] flex items-start gap-3 ${selected ? 'border-[var(--color-primary)] shadow-md' : 'border-gray-100 hover:border-[var(--color-primary-light)]'}`}
-                                            >
-                                                <span className={`mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${selected ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-white' : 'border-gray-300'}`}>
-                                                    {selected && <Check className="w-3.5 h-3.5" />}
-                                                </span>
-                                                <span className="flex-1 min-w-0">
-                                                    <span className="flex items-start justify-between gap-3">
-                                                        <span className="font-bold text-gray-900">{service.name}</span>
-                                                        <span className="font-black text-[var(--color-primary)] shrink-0">{formatMoney(service.price)}</span>
-                                                    </span>
-                                                    <span className="block text-xs text-gray-500 mt-0.5 flex items-center gap-1"><Clock className="w-3 h-3" /> {formatDurationMinutes(service.duration)}</span>
-                                                    {service.description && <span className="block text-sm text-gray-600 mt-2 whitespace-pre-line">{service.description}</span>}
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        ))}
-                    </section>
+                    <PublicServiceCatalog
+                        categories={payload.categories}
+                        services={payload.services}
+                        selectedIds={selectedServiceIds}
+                        onToggle={toggleService}
+                        formatMoney={formatMoney}
+                        renderNotice={renderServiceNotice}
+                    />
                 )}
 
                 {/* Step: extras */}
@@ -461,6 +461,27 @@ export default function PublicBookingPage() {
                             </label>
                             {slotsLoading ? (
                                 <p className="text-sm text-gray-500">{t('common.loading')}</p>
+                            ) : closure ? (
+                                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900 space-y-2" role="status" data-testid="service-closure">
+                                    <p className="flex items-start gap-2">
+                                        <CalendarOff className="w-4 h-4 mt-0.5 shrink-0" />
+                                        <span>
+                                            {closure.startDate === closure.endDate
+                                                ? t('publicBooking.serviceClosedDay', { service: closure.serviceName, date: formatDay(closure.startDate) })
+                                                : t('publicBooking.serviceClosed', { service: closure.serviceName, from: formatDay(closure.startDate), to: formatDay(closure.endDate) })}
+                                        </span>
+                                    </p>
+                                    {closure.nextDate <= addDaysIso(settings.bookingAdvanceDays) && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setDate(closure.nextDate)}
+                                            className="px-4 py-2 rounded-xl bg-white border border-amber-300 text-amber-900 font-bold text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2"
+                                            data-testid="service-closure-next"
+                                        >
+                                            {t('publicBooking.serviceClosedNext', { date: formatDay(closure.nextDate) })}
+                                        </button>
+                                    )}
+                                </div>
                             ) : slots.length === 0 ? (
                                 <p className="text-sm text-gray-500">{t('publicBooking.closedDay')}</p>
                             ) : (
@@ -491,7 +512,7 @@ export default function PublicBookingPage() {
                         </div>
 
                         {/* Waitlist when the day has no free slot */}
-                        {!slotsLoading && date >= todayIso() && slots.every(s => !s.available) && (
+                        {!slotsLoading && !closure && date >= todayIso() && slots.every(s => !s.available) && (
                             <div className="bg-white rounded-2xl border border-dashed border-[var(--color-primary)] p-4 space-y-3" data-testid="waitlist-panel">
                                 {waitlistDoneDate === date ? (
                                     <p className="text-sm text-green-800 flex items-start gap-2" data-testid="waitlist-done"><CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" /> {t('publicBooking.waitlist.done', { date })}</p>
@@ -559,6 +580,20 @@ export default function PublicBookingPage() {
                                 <span className="text-xs font-black uppercase tracking-widest text-gray-400">{t('publicBooking.notes')}</span>
                                 <textarea value={client.notes} onChange={(e) => setClient({ ...client, notes: e.target.value })} rows={2} className="mt-1 w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:ring-2 focus:ring-[var(--color-primary)] outline-none" />
                             </label>
+                            {settings.smsReminders && (
+                                <label className="flex items-start gap-3 sm:col-span-2 cursor-pointer" data-testid="sms-opt-in">
+                                    <input
+                                        type="checkbox"
+                                        checked={client.smsOptIn}
+                                        onChange={(e) => setClient({ ...client, smsOptIn: e.target.checked })}
+                                        className="mt-1 w-4 h-4 accent-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-offset-2"
+                                    />
+                                    <span className="text-sm text-gray-700">
+                                        {t('publicBooking.smsOptIn')}
+                                        <span className="block text-xs text-gray-500">{t('publicBooking.smsOptInHint')}</span>
+                                    </span>
+                                </label>
+                            )}
                         </div>
 
                         {/* Summary */}

@@ -25,6 +25,10 @@ export const PublicBookingRequestSchema = z.object({
     }),
     notes: z.string().trim().max(1000).optional(),
     termsAccepted: z.boolean().default(false),
+    /** Language of the booking page: later e-mails and reminders are written in it */
+    locale: z.enum(['en', 'fr', 'es']).optional().catch(undefined),
+    /** The client agrees to a reminder by text message */
+    smsOptIn: z.boolean().default(false),
 });
 
 export type PublicBookingRequest = z.infer<typeof PublicBookingRequestSchema>;
@@ -33,6 +37,9 @@ export const PublicAvailabilityQuerySchema = z.object({
     date: isoDateSchema,
     duration: z.coerce.number().int().min(5).max(24 * 60),
     workerId: z.coerce.number().int().positive().optional(),
+    /** Selected services ("10,11"), to report a service closed on that date */
+    serviceIds: z.string().regex(/^\d{1,12}(,\d{1,12}){0,9}$/, 'Invalid services').optional()
+        .transform(value => (value ? value.split(',').map(Number) : [])),
 });
 
 /** Client self-service: move the appointment to another slot */

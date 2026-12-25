@@ -942,7 +942,22 @@
       "updated": "Team updated",
       "busyHint": "A stylist already booked on that slot cannot be added."
     },
-    "waitlist": "Waitlist"
+    "waitlist": "Waitlist",
+    "split": {
+      "title": "Revenue split",
+      "edit": "Change the split",
+      "defaultHint": "Equal shares by default. The split is reused when the income is recorded.",
+      "customHint": "Split set by the manager. It is reused when the income is recorded.",
+      "equal": "Equal shares",
+      "byHours": "By hours worked",
+      "hoursHint": "Enter the hours each stylist worked: the percentages follow.",
+      "hoursUnit": "h",
+      "hoursOf": "Hours worked by {{name}}",
+      "shareOf": "Share of {{name}} in percent",
+      "total": "Total: {{total}}%",
+      "mustBe100": "the shares must add up to 100%",
+      "updated": "Revenue split saved"
+    }
   },
   "booking": {
     "title": "Book Appointment",
@@ -1000,7 +1015,13 @@
       "morning": "Morning",
       "afternoon": "Afternoon",
       "evening": "Evening",
-      "unavailable": "Unavailable"
+      "unavailable": "Unavailable",
+      "closed": "The salon is closed on this date.",
+      "noSlots": "No free time on this date for the chosen stylists. Pick another date or another stylist.",
+      "slotUnavailable": "Unavailable slot",
+      "stylistOff": "{{name}} is off on this date.",
+      "stylistOffReason": "{{name}} is off on this date ({{reason}}).",
+      "stylistHours": "{{name}}: works {{start}} - {{end}}"
     },
     "summary": {
       "title": "Review your booking",
@@ -1042,7 +1063,10 @@
     "terms": {
       "title": "Before booking, please confirm:",
       "required": "All statements must be accepted to continue."
-    }
+    },
+    "createSuccess": "Appointment booked.",
+    "updateSuccess": "Appointment updated.",
+    "clientCreateFailed": "The client could not be saved."
   },
   "calendar": {
     "title": "Interactive Calendar",
@@ -1219,7 +1243,30 @@
     "archiveSuccess": "Service archived",
     "editingId": "Editing service",
     "advancedDesc": "Full details, media and extras",
-    "simpleDesc": "Name, price and duration only"
+    "simpleDesc": "Name, price and duration only",
+    "photo": {
+      "title": "Photo",
+      "subtitle": "Shown to clients in the booking catalog. A square or landscape photo of the finished style works best.",
+      "upload": "Upload a photo",
+      "change": "Change photo",
+      "uploading": "Uploading...",
+      "remove": "Remove",
+      "urlLabel": "Or paste an image link",
+      "invalidType": "Only PNG, JPEG and WebP photos are supported",
+      "tooLarge": "The photo must be smaller than 8 MB",
+      "uploadError": "The photo could not be uploaded. Try again or paste an image link."
+    },
+    "unavailability": {
+      "title": "Unavailable periods",
+      "subtitle": "Pause this service over a period (season, training, out-of-stock hair). Clients cannot book it on these dates; the other services stay open.",
+      "empty": "No closure planned: the service can be booked all year.",
+      "from": "From",
+      "to": "To (included)",
+      "reason": "Reason (team only)",
+      "reasonPlaceholder": "e.g. Training week",
+      "add": "Add a period",
+      "remove": "Remove this period"
+    }
   },
   "expenses": {
     "title": "Expenses",
@@ -1829,6 +1876,16 @@
         "copied": "Link copied",
         "open": "Open the page",
         "qrHint": "Scan to open the booking page"
+      },
+      "reminders": {
+        "title": "Appointment reminders",
+        "subtitle": "Clients receive a reminder with the appointment details, your booking terms and their link to move or cancel.",
+        "delay": "Send the reminder",
+        "hoursBefore": "{{hours}} hours before",
+        "delayHint": "Sent once per appointment, by e-mail when the client gave an address.",
+        "sms": "Also remind by text message",
+        "smsOn": "Clients are asked on the booking page whether they want a text reminder. Only those who agree receive one.",
+        "smsOff": "Reminders are sent by e-mail only."
       }
     },
     "tips": {
@@ -2634,7 +2691,23 @@
       },
       "bookAgain": "Book a new appointment",
       "callSalon": "Call the salon"
-    }
+    },
+    "chooseCategory": "Choose a category",
+    "allCategories": "All categories",
+    "showAll": "Show all services",
+    "searchPlaceholder": "Search a service",
+    "noSearchResult": "No service matches your search.",
+    "servicesCount": "{{count}} service(s)",
+    "fromPrice": "from {{price}}",
+    "readMore": "Read more",
+    "readLess": "Show less",
+    "serviceClosed": "{{service}} is not available from {{from}} to {{to}}.",
+    "serviceClosedDay": "{{service}} is not available on {{date}}.",
+    "serviceClosedNext": "See availability from {{date}}",
+    "servicePaused": "Not available from {{from}} to {{to}}",
+    "servicePausedDay": "Not available on {{date}}",
+    "smsOptIn": "Text me a reminder before my appointment",
+    "smsOptInHint": "One text message at the number above. Standard message rates may apply."
   },
   "waitlist": {
     "title": "Waitlist",

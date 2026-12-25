@@ -102,6 +102,7 @@ CREATE TABLE salon_settings (
     booking_terms JSONB NOT NULL DEFAULT '[]'::jsonb,
     managers_can_view_finances BOOLEAN NOT NULL DEFAULT TRUE, -- migrations/20261019_booking_team.sql
     cancellation_hours INTEGER NOT NULL DEFAULT 24 CHECK (cancellation_hours >= 0), -- migrations/20261020_public_booking_manage_waitlist.sql
+    reminder_hours_before INTEGER NOT NULL DEFAULT 24 CONSTRAINT salon_settings_reminder_hours_range CHECK (reminder_hours_before BETWEEN 1 AND 168), -- migrations/20261223_booking_reminders.sql
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -194,6 +195,8 @@ CREATE TABLE services (
     price DECIMAL(10,2) NOT NULL,
     duration INTEGER NOT NULL, -- in minutes
     icon VARCHAR(100),
+    image_url TEXT, -- cover photo of the booking catalog (migrations/20261220_service_photos.sql)
+    unavailable_periods JSONB NOT NULL DEFAULT '[]'::jsonb CONSTRAINT services_unavailable_periods_is_array CHECK (jsonb_typeof(unavailable_periods) = 'array'), -- [{startDate, endDate, reason?}] (migrations/20261221_service_unavailability.sql)
     is_active BOOLEAN DEFAULT TRUE,
     created_by VARCHAR(100),
     updated_by VARCHAR(100),
@@ -266,6 +269,10 @@ CREATE TABLE bookings (
     manage_token UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     cancelled_at TIMESTAMPTZ,
     cancellation_reason TEXT,
+    -- Reminders (migrations/20261223_booking_reminders.sql)
+    locale VARCHAR(5),
+    sms_opt_in BOOLEAN NOT NULL DEFAULT FALSE,
+    reminder_sent_at TIMESTAMPTZ,
     created_by VARCHAR(100),
     updated_by VARCHAR(100),
     is_active BOOLEAN DEFAULT TRUE,
@@ -284,6 +291,7 @@ CREATE TABLE booking_workers (
     booking_id BIGINT REFERENCES bookings(id) ON DELETE CASCADE,
     worker_id BIGINT REFERENCES workers(id) ON DELETE CASCADE,
     is_primary BOOLEAN NOT NULL DEFAULT FALSE, -- stylist booked first (migrations/20261019_booking_team.sql)
+    share_pct NUMERIC(5,2) CONSTRAINT booking_workers_share_pct_range CHECK (share_pct IS NULL OR (share_pct >= 0 AND share_pct <= 100)), -- revenue split, NULL = equal split (migrations/20261222_booking_revenue_split.sql)
     PRIMARY KEY (booking_id, worker_id)
 );
 
@@ -497,6 +505,24 @@ BEGIN
 END;
 $$;
 
+-- A booking moved to another day or time is reminded again for its new slot
+-- (migrations/20261223_booking_reminders.sql)
+CREATE OR REPLACE FUNCTION reset_booking_reminder_on_move()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.date IS DISTINCT FROM OLD.date OR NEW.time IS DISTINCT FROM OLD.time THEN
+        NEW.reminder_sent_at := NULL;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_bookings_reset_reminder ON bookings;
+CREATE TRIGGER trg_bookings_reset_reminder
+    BEFORE UPDATE OF date, time ON bookings
+    FOR EACH ROW
+    EXECUTE FUNCTION reset_booking_reminder_on_move();
+
 -- ============================================================
 -- 8. INDEXES (Performance)
 -- ============================================================
@@ -519,4 +545,6 @@ CREATE INDEX idx_expenses_date ON expenses(date);
 
 -- Status based queries
 CREATE INDEX idx_bookings_status ON bookings(status);
+-- Upcoming bookings without a reminder (migrations/20261223_booking_reminders.sql)
+CREATE INDEX idx_bookings_reminder_pending ON bookings(date) WHERE reminder_sent_at IS NULL;
 CREATE INDEX idx_incomes_status ON incomes(status);
